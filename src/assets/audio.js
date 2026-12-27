@@ -98,6 +98,20 @@ class SoundEngine {
   victory() {
     [523, 659, 784, 1046].forEach((n, i) => this.tone(n, n, 0.16, 'square', 0.06, i * 0.1));
   }
+  evolution() {
+    [440, 554, 659, 880, 1108].forEach((n, i) => this.tone(n, n * 1.04, 0.18, 'sawtooth', 0.055, i * 0.06));
+  }
+  elite() {
+    this.tone(392, 523, 0.12, 'square', 0.065, 0);
+    this.tone(523, 784, 0.18, 'square', 0.07, 0.1);
+  }
+  teleport() {
+    this.tone(680, 220, 0.09, 'sine', 0.055);
+    this.tone(240, 720, 0.09, 'triangle', 0.04, 0.05);
+  }
+  questClaim() {
+    [587, 784, 987, 1174].forEach((n, i) => this.tone(n, n, 0.11, 'triangle', 0.07, i * 0.065));
+  }
 }
 
 export const sound = new SoundEngine();

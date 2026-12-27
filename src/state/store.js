@@ -2,6 +2,8 @@ import {
   BUILDINGS,
   CASES,
   HERO_UPGRADES,
+  PETS,
+  QUEST_TEMPLATES,
   RARITIES,
   SLOTS,
   SLOT_ORDER,
@@ -25,8 +27,23 @@ function createDefaultState() {
       mythic: 0,
     },
     selectedStageId: 'meadow',
+    difficulty: 'normal',
     clearedStages: [],
     stageProgress: {},
+    unlockedPets: [],
+    petLevels: {},
+    activePetId: null,
+    stats: {
+      kills: 0,
+      miniBosses: 0,
+      casesOpened: 0,
+      buildingsUpgraded: 0,
+      maxCombo: 0,
+      dashesUsed: 0,
+      minigamesPlayed: 0,
+      stagesCleared: 0,
+    },
+    questIndex: 0,
     buildings: {
       keep: 1,
       farm: 1,
@@ -92,6 +109,9 @@ class GameStore {
         heroUpgrades: { ...base.heroUpgrades, ...(parsed.heroUpgrades || {}) },
         equipped: { ...base.equipped, ...(parsed.equipped || {}) },
         stageProgress: { ...(parsed.stageProgress || {}) },
+        unlockedPets: Array.isArray(parsed.unlockedPets) ? parsed.unlockedPets : [],
+        petLevels: { ...(parsed.petLevels || {}) },
+        stats: { ...base.stats, ...(parsed.stats || {}) },
         inventory: Array.isArray(parsed.inventory) && parsed.inventory.length
           ? parsed.inventory
           : base.inventory,
@@ -189,6 +209,7 @@ class GameStore {
     this.state.emeralds -= cost.emeralds;
     this.state.ore -= cost.ore;
     this.state.buildings[id] = (this.state.buildings[id] || 0) + 1;
+    this.state.stats.buildingsUpgraded = (this.state.stats.buildingsUpgraded || 0) + 1;
     if (id === 'keep') {
       this.state.tickets += 1;
       this.state.freeCases.wood = (this.state.freeCases.wood || 0) + 1;
@@ -344,6 +365,7 @@ class GameStore {
     this.state.ore += bonusOre;
     const bonusTicket = Math.random() < (caseId === 'mythic' ? 0.55 : caseId === 'diamond' ? 0.35 : 0.16) ? 1 : 0;
     this.state.tickets += bonusTicket;
+    this.state.stats.casesOpened = (this.state.stats.casesOpened || 0) + 1;
 
     this.emit();
     return { item, autoEquipped, bonusOre, bonusTicket, caseDef };
@@ -466,7 +488,111 @@ class GameStore {
     this.state.emeralds += emeralds;
     this.state.ore += ore;
     if (chests > 0) this.state.freeCases.wood = (this.state.freeCases.wood || 0) + chests;
+    this.state.stats.minigamesPlayed = (this.state.stats.minigamesPlayed || 0) + 1;
     this.emit();
+  }
+
+  setDifficulty(diff) {
+    if (diff !== 'normal' && diff !== 'heroic') return;
+    this.state.difficulty = diff;
+    this.emit();
+  }
+
+  spendEmeralds(amount) {
+    if (this.state.emeralds < amount) return false;
+    this.state.emeralds -= amount;
+    this.emit();
+    return true;
+  }
+
+  // ===== PETS =====
+  buyPet(petId) {
+    const def = PETS.find((p) => p.id === petId);
+    if (!def) return false;
+    if (this.state.unlockedPets.includes(petId)) return false;
+    if (this.state.buildings.keep < def.unlockBaseLv) return false;
+    if (this.state.emeralds < def.unlockCost) return false;
+    this.state.emeralds -= def.unlockCost;
+    this.state.unlockedPets.push(petId);
+    this.state.petLevels[petId] = 1;
+    if (!this.state.activePetId) this.state.activePetId = petId;
+    this.emit();
+    return true;
+  }
+
+  getPetUpgradeCost(petId) {
+    const def = PETS.find((p) => p.id === petId);
+    const lv = this.state.petLevels[petId] || 1;
+    if (!def || lv >= 10) return null;
+    const scale = Math.pow(def.upMult, lv - 1);
+    return {
+      emeralds: Math.floor(def.upBaseEm * scale),
+      ore: Math.floor(def.upBaseOre * scale),
+    };
+  }
+
+  upgradePet(petId) {
+    if (!this.state.unlockedPets.includes(petId)) return false;
+    const cost = this.getPetUpgradeCost(petId);
+    if (!cost || this.state.emeralds < cost.emeralds || this.state.ore < cost.ore) return false;
+    this.state.emeralds -= cost.emeralds;
+    this.state.ore -= cost.ore;
+    this.state.petLevels[petId] = (this.state.petLevels[petId] || 1) + 1;
+    this.emit();
+    return true;
+  }
+
+  equipPet(petId) {
+    if (!this.state.unlockedPets.includes(petId)) return false;
+    this.state.activePetId = petId;
+    this.emit();
+    return true;
+  }
+
+  // ===== QUESTS =====
+  addBattleStats({ kills = 0, miniBosses = 0, maxCombo = 0, dashesUsed = 0, victory = false }) {
+    const s = this.state.stats;
+    s.kills = (s.kills || 0) + kills;
+    s.miniBosses = (s.miniBosses || 0) + miniBosses;
+    s.dashesUsed = (s.dashesUsed || 0) + dashesUsed;
+    s.maxCombo = Math.max(s.maxCombo || 0, maxCombo);
+    if (victory) s.stagesCleared = (s.stagesCleared || 0) + 1;
+    this.save();
+  }
+
+  getCurrentQuest() {
+    const idx = this.state.questIndex || 0;
+    const tpl = QUEST_TEMPLATES[idx % QUEST_TEMPLATES.length];
+    const cycle = Math.floor(idx / QUEST_TEMPLATES.length);
+    const target = tpl.baseTarget + cycle * tpl.step;
+    const current = this.state.stats[tpl.stat] || 0;
+    const mult = 1 + cycle * 0.65;
+    return {
+      index: idx,
+      tpl,
+      label: `${tpl.label}: ${target}`,
+      target,
+      current: Math.min(target, current),
+      ready: current >= target,
+      rewardEm: Math.round(tpl.em * mult),
+      rewardOre: Math.round(tpl.ore * mult),
+      rewardTicket: tpl.ticket,
+      rewardCase: tpl.caseId,
+    };
+  }
+
+  claimCurrentQuest() {
+    const q = this.getCurrentQuest();
+    if (!q.ready) return null;
+    this.state.emeralds += q.rewardEm;
+    this.state.ore += q.rewardOre;
+    this.state.tickets += q.rewardTicket;
+    if (q.rewardCase) {
+      this.state.freeCases[q.rewardCase] = (this.state.freeCases[q.rewardCase] || 0) + 1;
+    }
+    this.state.questIndex = (this.state.questIndex || 0) + 1;
+    this.emit();
+    return q;
   }
 
   toggleMute() {

@@ -715,6 +715,116 @@ function buildVillager() {
   });
 }
 
+function buildEnderman() {
+  const c = makeCanvas(32, 32);
+  const ctx = c.getContext('2d');
+  outlineBox(ctx, 10, 2, 12, 10, '#181822', '#2E2E3E', '#0D0D14', '#000000');
+  rect(ctx, 11, 7, 4, 2, '#E879F9');
+  rect(ctx, 17, 7, 4, 2, '#E879F9');
+  rect(ctx, 12, 7, 2, 2, '#FFFFFF');
+  rect(ctx, 18, 7, 2, 2, '#FFFFFF');
+  outlineBox(ctx, 11, 12, 10, 10, '#181822', '#2E2E3E', '#0D0D14', '#000000');
+  rect(ctx, 7, 11, 3, 14, '#181822');
+  rect(ctx, 22, 11, 3, 14, '#181822');
+  rect(ctx, 12, 22, 3, 9, '#181822');
+  rect(ctx, 17, 22, 3, 9, '#181822');
+  return c;
+}
+
+function buildWitch() {
+  const c = makeCanvas(32, 32);
+  const ctx = c.getContext('2d');
+  // Pointy hat
+  rect(ctx, 13, 1, 6, 4, '#2E1065');
+  rect(ctx, 10, 4, 12, 4, '#3B0764');
+  rect(ctx, 6, 7, 20, 3, '#1E1B4B');
+  rect(ctx, 10, 6, 12, 2, '#22C55E');
+  // Face
+  outlineBox(ctx, 10, 9, 12, 8, '#D8B49B', '#F0D5C2', '#A67F68', '#24170E');
+  rect(ctx, 12, 12, 2, 2, '#1E293B');
+  rect(ctx, 18, 12, 2, 2, '#1E293B');
+  rect(ctx, 15, 13, 2, 4, '#B3886D');
+  // Robe
+  outlineBox(ctx, 8, 17, 16, 12, '#581C87', '#9333EA', '#3B0764', '#1E1B4B');
+  rect(ctx, 13, 18, 6, 10, '#7E22CE');
+  // Toxic flask in hand
+  rect(ctx, 22, 18, 6, 6, '#14532D');
+  rect(ctx, 23, 19, 4, 4, '#4ADE80');
+  return c;
+}
+
+function buildShieldZombie() {
+  const c = buildZombie();
+  const ctx = c.getContext('2d');
+  // Heavy iron shield strapped to left arm
+  outlineBox(ctx, 1, 10, 10, 16, '#94A3B8', '#E2E8F0', '#475569', '#1E293B');
+  rect(ctx, 3, 12, 6, 12, '#64748B');
+  rect(ctx, 5, 14, 2, 8, '#FFD43B');
+  // Iron helmet rim
+  outlineBox(ctx, 8, 1, 16, 6, '#CBD5E1', '#FFFFFF', '#64748B', '#1E293B');
+  return c;
+}
+
+function buildEliteCrate() {
+  const c = makeCanvas(32, 32);
+  const ctx = c.getContext('2d');
+  outlineBox(ctx, 4, 6, 24, 22, '#FFD43B', '#FFF9C4', '#B45309', '#24170E');
+  rect(ctx, 4, 15, 24, 3, '#24170E');
+  rect(ctx, 9, 7, 4, 20, '#A855F7');
+  rect(ctx, 19, 7, 4, 20, '#A855F7');
+  outlineBox(ctx, 13, 12, 6, 9, '#FF4D6D', '#FFC2D1', '#9F1239', '#24170E');
+  rect(ctx, 15, 14, 2, 3, '#FFFFFF');
+  rect(ctx, 2, 2, 3, 3, '#FFFFFF');
+  rect(ctx, 27, 3, 3, 3, '#FFE14D');
+  return c;
+}
+
+function buildPetWolf() {
+  const c = makeCanvas(32, 32);
+  const ctx = c.getContext('2d');
+  // Tail
+  outlineBox(ctx, 2, 16, 7, 5, '#E2E8F0', '#FFFFFF', '#94A3B8', '#1E293B');
+  // Body
+  outlineBox(ctx, 7, 15, 16, 10, '#E2E8F0', '#FFFFFF', '#94A3B8', '#1E293B');
+  // Collar
+  rect(ctx, 17, 15, 3, 10, '#EF4444');
+  // Head
+  outlineBox(ctx, 17, 7, 12, 11, '#F1F5F9', '#FFFFFF', '#94A3B8', '#1E293B');
+  rect(ctx, 18, 4, 3, 4, '#64748B');
+  rect(ctx, 25, 4, 3, 4, '#64748B');
+  rect(ctx, 24, 11, 2, 2, '#1E293B');
+  rect(ctx, 27, 13, 3, 3, '#334155');
+  // Legs
+  outlineBox(ctx, 8, 24, 4, 6, '#CBD5E1', '#FFFFFF', '#64748B', '#1E293B');
+  outlineBox(ctx, 18, 24, 4, 6, '#CBD5E1', '#FFFFFF', '#64748B', '#1E293B');
+  return c;
+}
+
+function buildPetAllay() {
+  const c = makeCanvas(32, 32);
+  const ctx = c.getContext('2d');
+  // Glowing wings
+  outlineBox(ctx, 2, 11, 9, 10, '#7DD3FC', '#E0F2FE', '#0284C7', '#0C4A6E');
+  outlineBox(ctx, 21, 11, 9, 10, '#7DD3FC', '#E0F2FE', '#0284C7', '#0C4A6E');
+  // Head & body
+  outlineBox(ctx, 9, 5, 14, 13, '#38BDF8', '#BAE6FD', '#0284C7', '#0C4A6E');
+  rect(ctx, 12, 11, 2, 4, '#FFFFFF');
+  rect(ctx, 18, 11, 2, 4, '#FFFFFF');
+  outlineBox(ctx, 11, 17, 10, 10, '#0EA5E9', '#7DD3FC', '#0369A1', '#0C4A6E');
+  // Little emerald sparkle
+  rect(ctx, 14, 20, 4, 4, '#2EE86C');
+  return c;
+}
+
+function buildPetGolem() {
+  const c = buildGolem(false);
+  const ctx = c.getContext('2d');
+  // Golden chest emblem to distinguish ally Mini-Golem
+  rect(ctx, 13, 16, 6, 5, '#FFD43B');
+  rect(ctx, 14, 17, 4, 3, '#FFF59D');
+  return c;
+}
+
 export const SPRITES = {
   emerald: buildEmerald(),
   ore: buildOre(),
@@ -729,6 +839,10 @@ export const SPRITES = {
   tnt: buildTnt(),
   gold_vein: buildGoldVein(),
   magnet_star: buildMagnetStar(),
+  elite_crate: buildEliteCrate(),
+  pet_wolf: buildPetWolf(),
+  pet_allay: buildPetAllay(),
+  pet_golem: buildPetGolem(),
   bow: buildSimpleIcon('bow'),
   pickaxe: buildSimpleIcon('pickaxe'),
   lightning: buildSimpleIcon('lightning'),
@@ -768,6 +882,9 @@ export const SPRITES = {
     creeper_flash: buildCreeper(true),
     piglin: buildPiglin(),
     blaze: buildBlaze(false),
+    enderman: buildEnderman(),
+    witch: buildWitch(),
+    shield_zombie: buildShieldZombie(),
     golem: makeCrowned(buildGolem(false)),
     snow_golem: buildGolem(true),
     ice_lord: makeCrowned(buildBlaze(true)),

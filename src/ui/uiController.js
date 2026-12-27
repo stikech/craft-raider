@@ -4,6 +4,7 @@ import {
   CASES,
   HERO_UPGRADES,
   MINIGAMES,
+  PETS,
   RARITIES,
   SLOTS,
   SLOT_ORDER,
@@ -19,6 +20,7 @@ import { BaseScene } from '../game/baseScene.js';
 import { BattleEngine } from '../game/battleEngine.js';
 import { MineGame } from '../minigames/mineGame.js';
 import { FishingGame } from '../minigames/fishingGame.js';
+import { DefenseGame } from '../minigames/defenseGame.js';
 
 export class UIController {
   constructor(store) {
@@ -53,6 +55,19 @@ export class UIController {
 
     sound.setMuted(store.state.muted);
     this.updateMuteBtn();
+    this.loadVersionBadge();
+  }
+
+  async loadVersionBadge() {
+    try {
+      const res = await fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      const el = document.getElementById('app-version-label');
+      if (el && data.version) el.textContent = `v: ${data.version}`;
+    } catch {
+      // ignore offline
+    }
   }
 
   hydrateStaticIcons() {
@@ -93,6 +108,31 @@ export class UIController {
     });
     document.getElementById('btn-close-stages').addEventListener('click', () => {
       document.getElementById('modal-stages').classList.add('hidden');
+    });
+    document.getElementById('btn-diff-normal').addEventListener('click', () => {
+      this.store.setDifficulty('normal');
+      sound.click();
+      this.renderStagesModal();
+    });
+    document.getElementById('btn-diff-heroic').addEventListener('click', () => {
+      this.store.setDifficulty('heroic');
+      sound.click();
+      this.renderStagesModal();
+    });
+    document.getElementById('btn-claim-quest').addEventListener('click', () => {
+      const q = this.store.claimCurrentQuest();
+      if (!q) return;
+      sound.questClaim();
+      this.toast(`Задание выполнено! +${q.rewardEm}💎 +${q.rewardOre}⛏${q.rewardCase ? ' +1 кейс!' : ''}`);
+    });
+    document.getElementById('btn-perk-reroll').addEventListener('click', () => {
+      if (!this.battle) return;
+      const next = this.battle.rerollPerks();
+      if (!next) {
+        this.toast('Не хватает изумрудов (нужно 15 💎)');
+        return;
+      }
+      this.renderPerkChoices(next);
     });
 
     document.getElementById('btn-reset-stage').addEventListener('click', () => {
@@ -248,11 +288,25 @@ export class UIController {
     document.getElementById('base-tier-tag').textContent = BASE_TIER_NAMES[tierIdx];
 
     this.updateHarvestButton();
+    this.renderQuestBar();
     this.renderStageStrip();
     this.renderBuildings();
     this.renderHeroTab();
     this.renderCasesTab();
     this.renderMinigamesTab();
+  }
+
+  renderQuestBar() {
+    const q = this.store.getCurrentQuest();
+    document.getElementById('quest-label').textContent = q.label;
+    document.getElementById('quest-progress-text').textContent = `${q.current} / ${q.target}`;
+    document.getElementById('quest-progress-fill').style.width = `${Math.min(100, (q.current / Math.max(1, q.target)) * 100)}%`;
+    document.getElementById('quest-reward-text').textContent = `Награда: +${q.rewardEm}💎 +${q.rewardOre}⛏${q.rewardTicket ? ` +${q.rewardTicket}🎫` : ''}${q.rewardCase ? ' +1 кейс' : ''}`;
+    const btn = document.getElementById('btn-claim-quest');
+    btn.disabled = !q.ready;
+    btn.textContent = q.ready ? 'Забрать!' : 'В процессе';
+    btn.classList.toggle('btn-emerald', q.ready);
+    btn.classList.toggle('btn-gold', !q.ready);
   }
 
   updateHarvestButton() {
@@ -302,6 +356,12 @@ export class UIController {
   }
 
   renderStagesModal() {
+    const diff = this.store.state.difficulty || 'normal';
+    document.getElementById('btn-diff-normal').classList.toggle('active', diff === 'normal');
+    const heroBtn = document.getElementById('btn-diff-heroic');
+    heroBtn.classList.toggle('active', diff === 'heroic');
+    heroBtn.classList.add('heroic');
+
     const wrap = document.getElementById('stages-modal-list');
     wrap.innerHTML = '';
     STAGES.forEach((st) => {
@@ -449,6 +509,57 @@ export class UIController {
         invWrap.appendChild(el);
       });
     }
+
+    const petsWrap = document.getElementById('pets-list');
+    petsWrap.innerHTML = '';
+    PETS.forEach((p) => {
+      const unlocked = s.unlockedPets.includes(p.id);
+      const active = s.activePetId === p.id;
+      const lv = s.petLevels[p.id] || 1;
+      const baseOk = s.buildings.keep >= p.unlockBaseLv;
+      const upCost = unlocked ? this.store.getPetUpgradeCost(p.id) : null;
+      const canBuy = !unlocked && baseOk && s.emeralds >= p.unlockCost;
+      const canUp = unlocked && upCost && s.emeralds >= upCost.emeralds && s.ore >= upCost.ore;
+
+      const card = document.createElement('div');
+      card.className = 'item-card';
+      card.innerHTML = `
+        <div class="card-icon-box" style="background:${active ? '#DCFCE7' : '#E2CFA8'}"><img src="${getIconUrl(p.icon)}" alt="" /></div>
+        <div class="card-info">
+          <div class="card-title-row">
+            <span class="card-title">${p.name}</span>
+            ${unlocked ? `<span class="card-lv">Ур. ${lv}</span>` : ''}
+            ${active ? '<span class="card-lv" style="background:#0EA5E9">В бою</span>' : ''}
+          </div>
+          <div class="card-desc">${p.desc}</div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:4px;">
+          ${!unlocked ? `
+            <button class="btn-block ${canBuy ? 'btn-emerald' : 'btn-oak'} btn-sm btn-pet-buy" ${canBuy ? '' : 'disabled'}>
+              ${baseOk ? `${p.unlockCost} 💎` : `База ${p.unlockBaseLv}`}
+            </button>
+          ` : `
+            ${!active ? `<button class="btn-block btn-diamond btn-sm btn-pet-equip">Взять</button>` : ''}
+            <button class="btn-block ${canUp ? 'btn-emerald' : 'btn-oak'} btn-sm btn-pet-up" ${canUp ? '' : 'disabled'}>
+              ${upCost ? `▲ ${upCost.emeralds}💎` : 'МАКС'}
+            </button>
+          `}
+        </div>
+      `;
+      const buyBtn = card.querySelector('.btn-pet-buy');
+      if (buyBtn) buyBtn.addEventListener('click', () => {
+        if (this.store.buyPet(p.id)) { sound.legendary(); this.toast(`${p.name} теперь с тобой!`); }
+      });
+      const eqBtn = card.querySelector('.btn-pet-equip');
+      if (eqBtn) eqBtn.addEventListener('click', () => {
+        this.store.equipPet(p.id); sound.click();
+      });
+      const upBtn = card.querySelector('.btn-pet-up');
+      if (upBtn) upBtn.addEventListener('click', () => {
+        if (this.store.upgradePet(p.id)) { sound.emerald(); }
+      });
+      petsWrap.appendChild(card);
+    });
 
     const upWrap = document.getElementById('hero-upgrades-list');
     upWrap.innerHTML = '';
@@ -731,6 +842,10 @@ export class UIController {
       title.textContent = 'Удачная Рыбалка';
       hint.textContent = 'Зажимай экран, чтобы поднимать зелёную зону и держать рыбу!';
       this.activeMinigame = new FishingGame(canvas, this.store, onFinish);
+    } else if (id === 'defense') {
+      title.textContent = 'Оборона Базы';
+      hint.textContent = 'Нажимай или зажимай экран, чтобы стрелять из башни по мобам!';
+      this.activeMinigame = new DefenseGame(canvas, this.store, onFinish);
     }
   }
 
@@ -785,26 +900,7 @@ export class UIController {
         });
       },
       onLevelUp: (choices) => {
-        const list = document.getElementById('perk-choices');
-        list.innerHTML = '';
-        choices.forEach((p) => {
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'perk-card';
-          btn.innerHTML = `
-            <img src="${getIconUrl(p.icon)}" alt="" />
-            <div>
-              <strong>${p.name}</strong>
-              <span>${p.desc}</span>
-            </div>
-          `;
-          btn.addEventListener('click', () => {
-            sound.click();
-            document.getElementById('modal-levelup').classList.add('hidden');
-            if (this.battle) this.battle.applyPerk(p.id);
-          });
-          list.appendChild(btn);
-        });
+        this.renderPerkChoices(choices);
         document.getElementById('modal-levelup').classList.remove('hidden');
       },
       onFinish: (res) => {
@@ -837,6 +933,30 @@ export class UIController {
         document.getElementById('btn-summary-close').textContent = res.victory ? 'На базу' : 'На базу и прокачаться';
         document.getElementById('modal-summary').classList.remove('hidden');
       },
+    });
+  }
+
+  renderPerkChoices(choices) {
+    const list = document.getElementById('perk-choices');
+    list.innerHTML = '';
+    choices.forEach((p) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `perk-card${p.isEvo ? ' evo' : ''}`;
+      const lvLabel = p.isEvo ? '★ ЭВОЛЮЦИЯ' : `Ур. ${p.curLv || 0} → ${p.nextLv || 1}`;
+      btn.innerHTML = `
+        <img src="${getIconUrl(p.icon)}" alt="" />
+        <div>
+          <strong>${p.name} <small style="color:${p.isEvo ? '#9333EA' : '#167A34'};font-size:10px;">${lvLabel}</small></strong>
+          <span>${p.desc}</span>
+        </div>
+      `;
+      btn.addEventListener('click', () => {
+        sound.click();
+        document.getElementById('modal-levelup').classList.add('hidden');
+        if (this.battle) this.battle.applyPerk(p.id);
+      });
+      list.appendChild(btn);
     });
   }
 
@@ -877,6 +997,7 @@ export class UIController {
     const hpFill = document.getElementById('battle-hp-fill');
     hpFill.style.width = `${hpPct}%`;
     hpFill.classList.toggle('low', hpPct < 32);
+    document.getElementById('battle-overlay').classList.toggle('low-hp', hpPct < 32);
     document.getElementById('battle-hp-text').textContent = `${Math.ceil(h.hp)} / ${h.maxHp}`;
 
     const bossWrap = document.getElementById('boss-hp-wrap');

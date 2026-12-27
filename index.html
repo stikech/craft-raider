@@ -92,6 +92,22 @@
           </div>
         </div>
 
+        <div id="quest-bar" class="quest-bar">
+          <div class="quest-info">
+            <div class="quest-title-row">
+              <strong id="quest-label">Задание: Убить 25 мобов</strong>
+              <span id="quest-progress-text" class="quest-count">0 / 25</span>
+            </div>
+            <div class="quest-track">
+              <div id="quest-progress-fill" class="quest-fill"></div>
+            </div>
+            <span id="quest-reward-text" class="quest-reward">Награда: +35💎 +8⛏ +1 кейс</span>
+          </div>
+          <button id="btn-claim-quest" class="btn-block btn-gold btn-sm quest-claim-btn" type="button" disabled>
+            В процессе
+          </button>
+        </div>
+
         <div class="panel-section">
           <div class="section-head">
             <h2>Постройки базы</h2>
@@ -130,6 +146,14 @@
 
         <div class="panel-section">
           <div class="section-head">
+            <h2>Питомцы</h2>
+            <span class="muted-hint">Помогают в бою</span>
+          </div>
+          <div id="pets-list" class="card-list"></div>
+        </div>
+
+        <div class="panel-section">
+          <div class="section-head">
             <h2>Прокачка героя</h2>
           </div>
           <div id="hero-upgrades-list" class="card-list"></div>
@@ -137,6 +161,7 @@
 
         <div class="panel-section danger-row">
           <button id="btn-reset-save" class="mini-link-btn" type="button">Сбросить весь прогресс</button>
+          <span id="app-version-label" class="version-chip">v: dev</span>
         </div>
       </section>
 
@@ -205,6 +230,7 @@
     <div id="battle-overlay" class="battle-overlay hidden">
       <canvas id="battle-canvas"></canvas>
       <div class="fury-vignette"></div>
+      <div id="low-hp-vignette" class="low-hp-vignette"></div>
 
       <div class="battle-hud-top">
         <div class="battle-top-row">
@@ -270,6 +296,9 @@
         <h2 class="modal-title">Новый уровень!</h2>
         <p class="modal-sub">Выбери усиление (сохраняется на этой карте)</p>
         <div id="perk-choices" class="perk-list"></div>
+        <button id="btn-perk-reroll" class="btn-block btn-gold" type="button" style="width:100%;margin-top:10px;">
+          🎲 Переброс (15 💎)
+        </button>
       </div>
     </div>
 
@@ -305,6 +334,10 @@
         <div class="modal-head-row">
           <h2 class="modal-title">Карты (6 мин)</h2>
           <button id="btn-close-stages" class="close-x" type="button">✕</button>
+        </div>
+        <div class="diff-toggle-row">
+          <button id="btn-diff-normal" class="diff-btn active" type="button">Обычный ×1</button>
+          <button id="btn-diff-heroic" class="diff-btn" type="button">🔥 Героический ×1.65</button>
         </div>
         <div id="stages-modal-list" class="card-list"></div>
       </div>
