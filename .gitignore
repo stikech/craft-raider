@@ -1,0 +1,8 @@
+android/.gradle/
+android/build/
+android/app/build/
+*.iml
+.DS_Store
+node_modules/
+_site/
+craft-base.apk

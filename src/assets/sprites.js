@@ -1,0 +1,806 @@
+import { RARITIES } from '../state/config.js';
+
+function makeCanvas(w = 32, h = 32) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  return c;
+}
+
+function rect(ctx, x, y, w, h, color) {
+  ctx.fillStyle = color;
+  ctx.fillRect(x, y, w, h);
+}
+
+function px(ctx, x, y, color) {
+  ctx.fillStyle = color;
+  ctx.fillRect(x, y, 1, 1);
+}
+
+function hash2d(x, y, seed = 1) {
+  let h = (x * 374761393 + y * 668265263 + seed * 1442695041) | 0;
+  h = (h ^ (h >> 13)) * 1274126177;
+  return ((h ^ (h >> 16)) >>> 0) / 4294967295;
+}
+
+function fillNoise(ctx, x0, y0, w, h, colors, seed = 1) {
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const idx = Math.floor(hash2d(x0 + x, y0 + y, seed) * colors.length);
+      px(ctx, x0 + x, y0 + y, colors[idx]);
+    }
+  }
+}
+
+function outlineBox(ctx, x, y, w, h, fill, hi, shade, out = '#24170E') {
+  rect(ctx, x, y, w, h, out);
+  rect(ctx, x + 1, y + 1, w - 2, h - 2, fill);
+  if (hi) {
+    rect(ctx, x + 1, y + 1, w - 2, 1, hi);
+    rect(ctx, x + 1, y + 1, 1, h - 2, hi);
+  }
+  if (shade) {
+    rect(ctx, x + 1, y + h - 2, w - 2, 1, shade);
+    rect(ctx, x + w - 2, y + 1, 1, h - 2, shade);
+  }
+}
+
+function upscale16(drawFn) {
+  const small = makeCanvas(16, 16);
+  drawFn(small.getContext('2d'));
+  const big = makeCanvas(32, 32);
+  const ctx = big.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(small, 0, 0, 32, 32);
+  return big;
+}
+
+const iconCache = new Map();
+const heroCache = new Map();
+
+// ===== 32x32 BIOME GROUND TILES =====
+function buildBiomeTile(variant = 0, biome = 'meadow') {
+  const c = makeCanvas(32, 32);
+  const ctx = c.getContext('2d');
+  let pal = ['#5BC245', '#68CF51', '#4FA83C', '#7AE05F', '#439632'];
+  let flowerA = '#FFD43B', flowerB = '#FF6B6B';
+  if (biome === 'birch') {
+    pal = ['#A2C944', '#B2D654', '#8FB336', '#C8E469', '#7C9E2B'];
+    flowerA = '#FFF4C2'; flowerB = '#F97316';
+  } else if (biome === 'frost') {
+    pal = ['#DCEFF8', '#EEF8FF', '#C2DFEE', '#FFFFFF', '#A9CCE0'];
+    flowerA = '#5CE1FF'; flowerB = '#93C5FD';
+  } else if (biome === 'nether') {
+    pal = ['#992822', '#AD332B', '#7F1E1A', '#C44537', '#631613'];
+    flowerA = '#FF9F1C'; flowerB = '#FFD43B';
+  }
+
+  fillNoise(ctx, 0, 0, 32, 32, pal, variant * 17 + biome.length * 31);
+
+  // Authentic Minecraft blade tufts & subtle darker micro-edges
+  for (let i = 0; i < 6; i++) {
+    const gx = Math.floor(hash2d(i, variant, 77) * 28) + 2;
+    const gy = Math.floor(hash2d(variant, i, 93) * 26) + 2;
+    rect(ctx, gx, gy, 1, 3, pal[4]);
+    rect(ctx, gx + 1, gy + 1, 1, 2, pal[3]);
+  }
+
+  if (variant === 1) {
+    // Detailed pixel flower cluster
+    rect(ctx, 6, 8, 2, 4, '#2D7A22');
+    rect(ctx, 5, 6, 4, 3, flowerA);
+    rect(ctx, 6, 7, 2, 1, '#FFFFFF');
+    rect(ctx, 21, 19, 2, 4, '#2D7A22');
+    rect(ctx, 20, 17, 4, 3, flowerB);
+    rect(ctx, 21, 18, 2, 1, '#FFF3B0');
+  } else if (variant === 2) {
+    // Small pebbles / frost shards / ash spots
+    rect(ctx, 10, 12, 5, 3, biome === 'frost' ? '#7DD3FC' : biome === 'nether' ? '#473332' : '#94A3B8');
+    rect(ctx, 11, 12, 3, 1, biome === 'frost' ? '#E0F2FE' : biome === 'nether' ? '#735351' : '#CBD5E1');
+    rect(ctx, 22, 6, 4, 3, biome === 'frost' ? '#38BDF8' : biome === 'nether' ? '#FF6B1A' : '#80909E');
+  } else if (variant === 3) {
+    // Grass patch or lava crack
+    if (biome === 'nether') {
+      rect(ctx, 8, 10, 2, 8, '#FF6B1A');
+      rect(ctx, 10, 14, 6, 2, '#FF9F1C');
+      rect(ctx, 12, 14, 2, 1, '#FFF3B0');
+    } else if (biome === 'frost') {
+      rect(ctx, 14, 6, 2, 12, '#7DD3FC');
+      rect(ctx, 10, 11, 10, 2, '#BAE6FD');
+    } else {
+      rect(ctx, 4, 20, 8, 6, pal[3]);
+      rect(ctx, 5, 19, 6, 2, pal[3]);
+      rect(ctx, 18, 8, 7, 5, pal[2]);
+    }
+  }
+  return c;
+}
+
+function buildWaterTile(frame = 0) {
+  const c = makeCanvas(32, 32);
+  const ctx = c.getContext('2d');
+  fillNoise(ctx, 0, 0, 32, 32, ['#22AEEB', '#2CB8F5', '#1C9CD6', '#3BC4FF'], 55 + frame);
+  const s = frame ? 6 : 0;
+  for (let i = 0; i < 4; i++) {
+    const x = (i * 9 + s) % 26;
+    const y = (i * 8 + 3) % 28;
+    rect(ctx, x, y, 7, 2, '#82E6FF');
+    rect(ctx, x + 2, y + 2, 5, 1, '#0F82BA');
+  }
+  return c;
+}
+
+function buildCobbleTile() {
+  const c = makeCanvas(32, 32);
+  const ctx = c.getContext('2d');
+  rect(ctx, 0, 0, 32, 32, '#5F6973');
+  const stones = [
+    [1, 1, 14, 10], [16, 1, 15, 8], [1, 12, 9, 9], [11, 12, 10, 10],
+    [22, 10, 9, 11], [1, 22, 13, 9], [15, 23, 16, 8],
+  ];
+  stones.forEach(([x, y, w, h], i) => {
+    outlineBox(ctx, x, y, w, h, i % 2 ? '#A6B2BD' : '#9AA6B2', '#CDD6DF', '#727D87', '#58626B');
+    fillNoise(ctx, x + 2, y + 2, w - 4, h - 4, ['#9AA6B2', '#AEB9C4', '#8B97A3'], i + 10);
+  });
+  return c;
+}
+
+// ===== 40x48 BIOME TREES / PROPS =====
+function buildTree(biome = 'meadow') {
+  const c = makeCanvas(40, 48);
+  const ctx = c.getContext('2d');
+  let leaf = '#3DB549', leafHi = '#72EA63', leafDark = '#247D30', trunk = '#8B572A', trunkHi = '#B87E45';
+  if (biome === 'birch') {
+    leaf = '#EAB308'; leafHi = '#FDE047'; leafDark = '#B45309'; trunk = '#E2E8F0'; trunkHi = '#FFFFFF';
+  } else if (biome === 'frost') {
+    leaf = '#1D7874'; leafHi = '#E0F7FF'; leafDark = '#114B4F'; trunk = '#6D4C41'; trunkHi = '#8D6E63';
+  } else if (biome === 'nether') {
+    leaf = '#DC2626'; leafHi = '#FF6B4A'; leafDark = '#7F1D1D'; trunk = '#472D30'; trunkHi = '#6B4246';
+  }
+
+  // Ground shadow
+  rect(ctx, 8, 39, 24, 6, 'rgba(0,0,0,0.22)');
+  // Trunk
+  outlineBox(ctx, 15, 24, 10, 19, trunk, trunkHi, '#3B2313', '#22150D');
+  if (biome === 'birch') {
+    rect(ctx, 16, 28, 4, 2, '#334155');
+    rect(ctx, 20, 34, 4, 2, '#334155');
+    rect(ctx, 16, 38, 3, 2, '#475569');
+  }
+
+  if (biome === 'frost') {
+    // Layered snowy pine
+    outlineBox(ctx, 6, 21, 28, 10, leaf, '#32A89C', leafDark, '#102A2E');
+    rect(ctx, 7, 22, 26, 3, leafHi);
+    outlineBox(ctx, 10, 13, 20, 10, leaf, '#32A89C', leafDark, '#102A2E');
+    rect(ctx, 11, 14, 18, 3, leafHi);
+    outlineBox(ctx, 14, 5, 12, 10, leaf, '#32A89C', leafDark, '#102A2E');
+    rect(ctx, 15, 6, 10, 4, leafHi);
+  } else {
+    // Full Minecraft block canopy with pixel grain
+    outlineBox(ctx, 4, 8, 32, 20, leaf, leafHi, leafDark, '#1B2F18');
+    outlineBox(ctx, 8, 2, 24, 12, leaf, leafHi, leafDark, '#1B2F18');
+    fillNoise(ctx, 6, 10, 28, 16, [leaf, leaf, leafHi, leafDark], 42);
+    fillNoise(ctx, 10, 4, 20, 10, [leaf, leafHi, leaf], 99);
+    // Highlight crown
+    rect(ctx, 9, 4, 12, 4, leafHi);
+    rect(ctx, 6, 11, 9, 4, leafHi);
+    if (biome === 'nether') {
+      rect(ctx, 12, 12, 3, 3, '#FFE082');
+      rect(ctx, 25, 18, 3, 3, '#FFE082');
+      rect(ctx, 18, 6, 2, 2, '#FFF3B0');
+    }
+  }
+  return c;
+}
+
+// ===== 32x32 ICONS & ITEMS =====
+function buildEmerald() {
+  const c = makeCanvas(32, 32);
+  const ctx = c.getContext('2d');
+  rect(ctx, 11, 3, 10, 3, '#0B3D1C');
+  rect(ctx, 8, 6, 16, 20, '#0B3D1C');
+  rect(ctx, 6, 9, 20, 14, '#0B3D1C');
+  rect(ctx, 11, 26, 10, 3, '#0B3D1C');
+  rect(ctx, 9, 7, 14, 18, '#17B950');
+  rect(ctx, 7, 10, 18, 12, '#2EE86C');
+  rect(ctx, 11, 5, 10, 22, '#2EE86C');
+  // Facets
+  rect(ctx, 11, 6, 7, 10, '#8CFFB0');
+  rect(ctx, 9, 9, 4, 7, '#B8FFD0');
+  rect(ctx, 11, 7, 2, 5, '#FFFFFF');
+  rect(ctx, 18, 15, 5, 8, '#0D8B3A');
+  rect(ctx, 13, 21, 9, 4, '#0E7331');
+  return c;
+}
+
+function buildOre() {
+  const c = makeCanvas(32, 32);
+  const ctx = c.getContext('2d');
+  outlineBox(ctx, 5, 5, 22, 22, '#7D8994', '#AEB9C4', '#4B555E', '#1F262C');
+  fillNoise(ctx, 7, 7, 18, 18, ['#6E7A85', '#87939E', '#5D6770'], 13);
+  // Glowing diamond veins
+  const veins = [[9, 9, 6, 5], [18, 10, 5, 4], [12, 17, 7, 5], [20, 19, 4, 4]];
+  veins.forEach(([x, y, w, h]) => {
+    rect(ctx, x, y, w, h, '#0B7B99');
+    rect(ctx, x + 1, y + 1, w - 2, h - 2, '#38E8FF');
+    px(ctx, x + 1, y + 1, '#E0FFFF');
+  });
+  return c;
+}
+
+function buildTicket() {
+  const c = makeCanvas(32, 32);
+  const ctx = c.getContext('2d');
+  outlineBox(ctx, 3, 8, 26, 16, '#FFD43B', '#FFF3A1', '#D98208', '#4E3104');
+  rect(ctx, 2, 13, 3, 6, '#2B1D12');
+  rect(ctx, 27, 13, 3, 6, '#2B1D12');
+  rect(ctx, 6, 11, 20, 10, '#F59E0B');
+  rect(ctx, 7, 12, 18, 8, '#FFE066');
+  rect(ctx, 13, 13, 6, 6, '#FF4D6D');
+  rect(ctx, 14, 14, 2, 2, '#FFFFFF');
+  return c;
+}
+
+function buildXpOrb() {
+  const c = makeCanvas(32, 32);
+  const ctx = c.getContext('2d');
+  rect(ctx, 10, 6, 12, 20, '#0C4A30');
+  rect(ctx, 6, 10, 20, 12, '#0C4A30');
+  rect(ctx, 9, 9, 14, 14, '#2EE86C');
+  rect(ctx, 11, 10, 8, 8, '#A9FF70');
+  rect(ctx, 12, 11, 4, 4, '#FFFFFF');
+  return c;
+}
+
+function buildApple() {
+  const c = makeCanvas(32, 32);
+  const ctx = c.getContext('2d');
+  rect(ctx, 15, 3, 3, 5, '#5E3818');
+  rect(ctx, 17, 4, 4, 3, '#4ADE80');
+  outlineBox(ctx, 7, 8, 18, 18, '#FFD43B', '#FFF6A3', '#CA8A04', '#4A2C06');
+  rect(ctx, 5, 11, 22, 12, '#4A2C06');
+  rect(ctx, 6, 12, 20, 10, '#FFE047');
+  rect(ctx, 9, 10, 14, 14, '#FFE047');
+  rect(ctx, 10, 11, 6, 6, '#FFFFFF');
+  rect(ctx, 18, 18, 6, 5, '#E59F14');
+  return c;
+}
+
+function buildCaseSprite(caseId) {
+  const c = makeCanvas(32, 32);
+  const ctx = c.getContext('2d');
+  const map = {
+    wood: { body: '#C68B53', hi: '#E8B67D', shade: '#8A5628', trim: '#FFD43B', lock: '#FFF3B0' },
+    iron: { body: '#94A3B8', hi: '#E2E8F0', shade: '#475569', trim: '#38BDF8', lock: '#E0F2FE' },
+    diamond: { body: '#22D3EE', hi: '#A5F3FC', shade: '#0E7490', trim: '#FFD43B', lock: '#FFFFFF' },
+    mythic: { body: '#7E22CE', hi: '#E879F9', shade: '#4A044E', trim: '#FF4D6D', lock: '#FFE14D' },
+  };
+  const s = map[caseId] || map.wood;
+  // Base shadow
+  rect(ctx, 4, 27, 24, 3, 'rgba(0,0,0,0.3)');
+  // Chest body
+  outlineBox(ctx, 4, 8, 24, 20, s.body, s.hi, s.shade, '#22150D');
+  // Lid split
+  rect(ctx, 4, 15, 24, 3, '#22150D');
+  // Trim straps
+  rect(ctx, 8, 9, 3, 18, s.trim);
+  rect(ctx, 21, 9, 3, 18, s.trim);
+  // Center glowing clasp
+  outlineBox(ctx, 13, 12, 6, 9, s.trim, s.lock, '#78350F', '#22150D');
+  rect(ctx, 15, 14, 2, 3, s.lock);
+  // Grain sparkle
+  fillNoise(ctx, 12, 10, 8, 3, [s.hi, s.body], 7);
+  if (caseId === 'diamond' || caseId === 'mythic') {
+    rect(ctx, 2, 4, 3, 3, '#FFFFFF');
+    rect(ctx, 27, 5, 2, 2, '#FFE14D');
+  }
+  return c;
+}
+
+function buildTnt() {
+  const c = makeCanvas(32, 32);
+  const ctx = c.getContext('2d');
+  outlineBox(ctx, 3, 3, 26, 26, '#E52521', '#FF7675', '#991B1B', '#2B0D0D');
+  rect(ctx, 4, 11, 24, 10, '#F8FAFC');
+  // Simple pixel TNT letters
+  ctx.fillStyle = '#111827';
+  rect(ctx, 6, 13, 6, 2, '#111827'); rect(ctx, 8, 15, 2, 4, '#111827');
+  rect(ctx, 14, 13, 2, 6, '#111827'); rect(ctx, 16, 15, 2, 2, '#111827'); rect(ctx, 18, 13, 2, 6, '#111827');
+  rect(ctx, 22, 13, 5, 2, '#111827'); rect(ctx, 24, 15, 2, 4, '#111827');
+  return c;
+}
+
+function buildGoldVein() {
+  const c = makeCanvas(32, 32);
+  const ctx = c.getContext('2d');
+  outlineBox(ctx, 4, 4, 24, 24, '#7E8A96', '#AEB9C4', '#4B555E', '#1F262C');
+  const gold = [[7, 7, 7, 6], [18, 8, 6, 5], [9, 18, 7, 6], [18, 17, 7, 7]];
+  gold.forEach(([x, y, w, h]) => {
+    rect(ctx, x, y, w, h, '#B45309');
+    rect(ctx, x + 1, y + 1, w - 2, h - 2, '#FFD43B');
+    rect(ctx, x + 1, y + 1, 2, 2, '#FFFBEB');
+  });
+  return c;
+}
+
+function buildMagnetStar() {
+  const c = makeCanvas(32, 32);
+  const ctx = c.getContext('2d');
+  rect(ctx, 12, 3, 8, 26, '#2B1D12');
+  rect(ctx, 3, 12, 26, 8, '#2B1D12');
+  rect(ctx, 7, 7, 18, 18, '#2B1D12');
+  rect(ctx, 13, 5, 6, 22, '#38E8FF');
+  rect(ctx, 5, 13, 22, 6, '#38E8FF');
+  rect(ctx, 9, 9, 14, 14, '#A5F3FC');
+  rect(ctx, 12, 12, 8, 8, '#FFFFFF');
+  return c;
+}
+
+// ===== 32x32 GEAR ICONS BY RARITY =====
+function buildSwordTier(color, frame) {
+  const c = makeCanvas(32, 32);
+  const ctx = c.getContext('2d');
+  // Diagonal detailed blade
+  for (let i = 0; i < 14; i++) {
+    const x = 10 + i;
+    const y = 20 - i;
+    rect(ctx, x - 1, y - 1, 5, 5, '#24170E');
+    rect(ctx, x, y, 3, 3, color);
+    px(ctx, x, y, '#FFFFFF');
+    px(ctx, x + 2, y + 2, frame);
+  }
+  // Crossguard
+  outlineBox(ctx, 6, 17, 10, 4, '#FFD43B', '#FFF59D', '#B45309', '#24170E');
+  outlineBox(ctx, 11, 20, 4, 9, '#8B572A', '#C68B53', '#5E3818', '#24170E');
+  // Handle + pommel
+  for (let i = 0; i < 5; i++) {
+    rect(ctx, 7 - i, 22 + i, 4, 4, '#24170E');
+    rect(ctx, 8 - i, 23 + i, 2, 2, '#9A6332');
+  }
+  outlineBox(ctx, 2, 26, 5, 5, color, '#FFFFFF', frame, '#24170E');
+  return c;
+}
+
+function buildArmorTier(color, frame) {
+  const c = makeCanvas(32, 32);
+  const ctx = c.getContext('2d');
+  outlineBox(ctx, 4, 4, 9, 10, color, '#FFFFFF', frame, '#24170E');
+  outlineBox(ctx, 19, 4, 9, 10, color, '#FFFFFF', frame, '#24170E');
+  outlineBox(ctx, 8, 9, 16, 19, color, '#FFFFFF', frame, '#24170E');
+  rect(ctx, 11, 12, 10, 5, 'rgba(255,255,255,0.4)');
+  rect(ctx, 12, 19, 8, 3, frame);
+  rect(ctx, 13, 6, 6, 5, '#24170E');
+  rect(ctx, 14, 7, 4, 3, '#4E3421');
+  return c;
+}
+
+function buildHelmetTier(color, frame) {
+  const c = makeCanvas(32, 32);
+  const ctx = c.getContext('2d');
+  outlineBox(ctx, 5, 6, 22, 18, color, '#FFFFFF', frame, '#24170E');
+  fillNoise(ctx, 7, 8, 18, 6, [color, color, '#FFFFFF'], 5);
+  rect(ctx, 8, 16, 6, 8, '#24170E');
+  rect(ctx, 18, 16, 6, 8, '#24170E');
+  rect(ctx, 13, 21, 6, 4, '#24170E');
+  rect(ctx, 9, 17, 4, 6, '#1E293B');
+  rect(ctx, 19, 17, 4, 6, '#1E293B');
+  return c;
+}
+
+function buildAmuletTier(color, frame) {
+  const c = makeCanvas(32, 32);
+  const ctx = c.getContext('2d');
+  // Gold chain
+  rect(ctx, 8, 3, 2, 10, '#FFD43B');
+  rect(ctx, 22, 3, 2, 10, '#FFD43B');
+  rect(ctx, 10, 11, 12, 2, '#FFD43B');
+  // Gem medallion
+  outlineBox(ctx, 8, 12, 16, 16, '#FFD43B', '#FFF59D', '#B45309', '#24170E');
+  outlineBox(ctx, 11, 15, 10, 10, color, '#FFFFFF', frame, '#24170E');
+  rect(ctx, 13, 17, 3, 3, '#FFFFFF');
+  return c;
+}
+
+function buildSimpleIcon(kind) {
+  return upscale16((ctx) => {
+    if (kind === 'bow') {
+      rect(ctx, 10, 2, 3, 2, '#24170E');
+      rect(ctx, 7, 3, 4, 9, '#B87E45');
+      rect(ctx, 11, 3, 1, 10, '#F1F5F9');
+      rect(ctx, 10, 12, 3, 2, '#24170E');
+      rect(ctx, 4, 7, 9, 2, '#38E8FF');
+      rect(ctx, 12, 6, 2, 4, '#FFFFFF');
+    } else if (kind === 'pickaxe') {
+      for (let i = 0; i < 9; i++) rect(ctx, 3 + i, 12 - i, 2, 2, '#B87E45');
+      rect(ctx, 5, 2, 8, 3, '#24170E');
+      rect(ctx, 6, 3, 6, 2, '#38E8FF');
+      rect(ctx, 11, 4, 3, 6, '#38E8FF');
+      rect(ctx, 7, 3, 3, 1, '#FFFFFF');
+    } else if (kind === 'lightning') {
+      rect(ctx, 8, 1, 5, 4, '#FFE14D');
+      rect(ctx, 6, 5, 6, 4, '#FFE14D');
+      rect(ctx, 8, 9, 4, 4, '#FFF59D');
+      rect(ctx, 5, 11, 4, 4, '#FFD43B');
+    } else if (kind === 'fire') {
+      rect(ctx, 6, 2, 4, 5, '#FF5722');
+      rect(ctx, 4, 6, 8, 8, '#FF5722');
+      rect(ctx, 5, 7, 6, 6, '#FFD43B');
+      rect(ctx, 6, 9, 4, 4, '#FFFBEB');
+    } else if (kind === 'boots') {
+      rect(ctx, 2, 5, 5, 8, '#38E8FF');
+      rect(ctx, 9, 5, 5, 8, '#38E8FF');
+      rect(ctx, 2, 11, 6, 3, '#0284C7');
+      rect(ctx, 9, 11, 6, 3, '#0284C7');
+    } else if (kind === 'fish') {
+      rect(ctx, 3, 5, 9, 6, '#38E8FF');
+      rect(ctx, 11, 4, 3, 8, '#0284C7');
+      rect(ctx, 5, 6, 2, 2, '#FFFFFF');
+      rect(ctx, 5, 7, 1, 1, '#111827');
+    } else if (kind === 'keep') {
+      rect(ctx, 2, 2, 12, 12, '#B0BAC4');
+      rect(ctx, 2, 1, 3, 3, '#E2E8F0');
+      rect(ctx, 6, 1, 4, 3, '#E2E8F0');
+      rect(ctx, 11, 1, 3, 3, '#E2E8F0');
+      rect(ctx, 6, 8, 4, 6, '#8B572A');
+      rect(ctx, 4, 5, 2, 2, '#FFD43B');
+      rect(ctx, 10, 5, 2, 2, '#FFD43B');
+    } else if (kind === 'farm') {
+      rect(ctx, 2, 9, 12, 5, '#7A4B23');
+      rect(ctx, 7, 9, 2, 5, '#38BDF8');
+      for (let i = 0; i < 6; i++) rect(ctx, 2 + i * 2, 4 + (i % 2), 1, 5, '#FFE047');
+    } else if (kind === 'mine') {
+      rect(ctx, 2, 3, 12, 11, '#7D8994');
+      rect(ctx, 5, 6, 6, 8, '#1E242B');
+      rect(ctx, 4, 5, 8, 1, '#B87E45');
+      rect(ctx, 3, 4, 2, 2, '#38E8FF');
+      rect(ctx, 11, 5, 2, 2, '#38E8FF');
+    } else if (kind === 'smithy') {
+      rect(ctx, 2, 4, 12, 10, '#64748B');
+      rect(ctx, 5, 6, 6, 5, '#FF7A21');
+      rect(ctx, 6, 7, 4, 3, '#FFE047');
+      rect(ctx, 3, 12, 10, 2, '#1E293B');
+    } else if (kind === 'enchant') {
+      rect(ctx, 3, 6, 10, 8, '#4C1D95');
+      rect(ctx, 5, 3, 6, 4, '#C084FC');
+      rect(ctx, 6, 8, 4, 4, '#38E8FF');
+    }
+  });
+}
+
+// ===== 32x32 DETAILED HERO =====
+export function getHeroSprite(weaponTier = 0, armorTier = -1, helmetTier = -1, walkFrame = 0) {
+  const key = `${weaponTier}_${armorTier}_${helmetTier}_${walkFrame}`;
+  if (heroCache.has(key)) return heroCache.get(key);
+
+  const c = makeCanvas(32, 32);
+  const ctx = c.getContext('2d');
+  const shirt = armorTier >= 0 ? RARITIES[armorTier].color : '#29B6F6';
+  const shirtDark = armorTier >= 0 ? RARITIES[armorTier].frame : '#0284C7';
+  const helm = helmetTier >= 0 ? RARITIES[helmetTier].color : null;
+  const wCol = RARITIES[Math.max(0, weaponTier)].color;
+  const wFrame = RARITIES[Math.max(0, weaponTier)].frame;
+
+  // Cape accent for Rare+ armor
+  if (armorTier >= 2) {
+    rect(ctx, 8, 13, 16, 11, armorTier >= 4 ? '#E11D48' : '#7C3AED');
+  }
+
+  // Head
+  outlineBox(ctx, 9, 3, 14, 11, '#F6C7A6', '#FFE2C7', '#D9A079', '#24170E');
+  // Detailed hair
+  rect(ctx, 10, 4, 12, 4, '#5D3A1A');
+  rect(ctx, 10, 5, 4, 2, '#7D4E26');
+  rect(ctx, 10, 7, 2, 2, '#5D3A1A');
+  rect(ctx, 20, 7, 2, 2, '#5D3A1A');
+  // Expressive eyes
+  rect(ctx, 12, 9, 3, 2, '#FFFFFF');
+  rect(ctx, 13, 9, 2, 2, '#1E293B');
+  rect(ctx, 17, 9, 3, 2, '#FFFFFF');
+  rect(ctx, 18, 9, 2, 2, '#1E293B');
+  // Mouth
+  rect(ctx, 14, 12, 4, 1, '#C57B57');
+
+  // Optional helmet
+  if (helm) {
+    outlineBox(ctx, 8, 1, 16, 7, helm, '#FFFFFF', RARITIES[helmetTier].frame, '#24170E');
+    rect(ctx, 9, 7, 2, 4, helm);
+    rect(ctx, 21, 7, 2, 4, helm);
+  }
+
+  // Torso / armor
+  outlineBox(ctx, 8, 13, 16, 10, shirt, '#FFFFFF', shirtDark, '#24170E');
+  fillNoise(ctx, 10, 15, 12, 6, [shirt, shirt, shirtDark], 3);
+  rect(ctx, 13, 16, 6, 2, '#FFFFFF');
+
+  // Arms
+  outlineBox(ctx, 4, 14, 5, 8, '#F6C7A6', '#FFE2C7', '#D9A079', '#24170E');
+  outlineBox(ctx, 23, 14, 5, 8, '#F6C7A6', '#FFE2C7', '#D9A079', '#24170E');
+
+  // Legs animated
+  const lOff = walkFrame === 1 ? 2 : 0;
+  const rOff = walkFrame === 2 ? 2 : 0;
+  outlineBox(ctx, 9, 22 + lOff, 6, 8, '#3B5BDB', '#60A5FA', '#1E3A8A', '#24170E');
+  outlineBox(ctx, 17, 22 + rOff, 6, 8, '#3B5BDB', '#60A5FA', '#1E3A8A', '#24170E');
+
+  // Held sword on right
+  rect(ctx, 25, 12, 4, 3, '#FFD43B');
+  for (let i = 0; i < 8; i++) {
+    rect(ctx, 25 + Math.floor(i * 0.4), 10 - i, 4, 3, '#24170E');
+    rect(ctx, 26 + Math.floor(i * 0.4), 11 - i, 2, 2, wCol);
+    px(ctx, 26 + Math.floor(i * 0.4), 11 - i, i > 4 ? '#FFFFFF' : wFrame);
+  }
+
+  heroCache.set(key, c);
+  return c;
+}
+
+// ===== 32x32 DETAILED MOBS =====
+function buildSlime(body = '#4ADE4D', hi = '#B6FFB3', dark = '#1F9D2B') {
+  const c = makeCanvas(32, 32);
+  const ctx = c.getContext('2d');
+  outlineBox(ctx, 4, 8, 24, 20, body, hi, dark, '#113A16');
+  fillNoise(ctx, 6, 10, 20, 16, [body, body, hi, dark], 8);
+  // Inner core glow
+  rect(ctx, 10, 14, 12, 9, 'rgba(255,255,255,0.28)');
+  // Gloss highlight
+  rect(ctx, 7, 10, 6, 4, '#D9FFD7');
+  // Eyes & smile
+  rect(ctx, 9, 17, 4, 4, '#113A16');
+  rect(ctx, 19, 17, 4, 4, '#113A16');
+  rect(ctx, 10, 18, 1, 1, '#FFFFFF');
+  rect(ctx, 20, 18, 1, 1, '#FFFFFF');
+  rect(ctx, 14, 22, 4, 2, '#113A16');
+  return c;
+}
+
+function buildZombie() {
+  const c = makeCanvas(32, 32);
+  const ctx = c.getContext('2d');
+  outlineBox(ctx, 9, 2, 14, 12, '#62B854', '#8CE07A', '#3D7E33', '#162415');
+  fillNoise(ctx, 10, 4, 12, 9, ['#62B854', '#55A848', '#72C963'], 21);
+  rect(ctx, 11, 8, 4, 2, '#112211');
+  rect(ctx, 17, 8, 4, 2, '#112211');
+  rect(ctx, 13, 11, 6, 1, '#2D5925');
+  outlineBox(ctx, 8, 14, 16, 10, '#2AA6B5', '#5CE1E6', '#166D78', '#162415');
+  outlineBox(ctx, 4, 14, 5, 7, '#62B854', '#8CE07A', '#3D7E33', '#162415');
+  outlineBox(ctx, 23, 14, 5, 7, '#62B854', '#8CE07A', '#3D7E33', '#162415');
+  outlineBox(ctx, 9, 23, 6, 7, '#3F51B5', '#6479E0', '#232F75', '#162415');
+  outlineBox(ctx, 17, 23, 6, 7, '#3F51B5', '#6479E0', '#232F75', '#162415');
+  return c;
+}
+
+function buildSkeleton(frost = false) {
+  const c = makeCanvas(32, 32);
+  const ctx = c.getContext('2d');
+  const bone = frost ? '#E0F7FF' : '#F1F5F9';
+  const hi = '#FFFFFF';
+  const shade = frost ? '#7DD3FC' : '#CBD5E1';
+  const eye = frost ? '#0EA5E9' : '#1E293B';
+
+  outlineBox(ctx, 9, 2, 14, 12, bone, hi, shade, '#262B30');
+  rect(ctx, 11, 7, 4, 3, eye);
+  rect(ctx, 17, 7, 4, 3, eye);
+  rect(ctx, 15, 10, 2, 2, '#475569');
+  // Ribcage
+  outlineBox(ctx, 10, 14, 12, 10, '#334155', '#475569', '#1E293B', '#111827');
+  rect(ctx, 11, 15, 10, 2, bone);
+  rect(ctx, 11, 18, 10, 2, bone);
+  rect(ctx, 15, 14, 2, 10, bone);
+  // Limbs
+  outlineBox(ctx, 6, 14, 4, 9, bone, hi, shade, '#262B30');
+  outlineBox(ctx, 22, 14, 4, 9, bone, hi, shade, '#262B30');
+  outlineBox(ctx, 11, 24, 4, 7, bone, hi, shade, '#262B30');
+  outlineBox(ctx, 17, 24, 4, 7, bone, hi, shade, '#262B30');
+  return c;
+}
+
+function buildSpider() {
+  const c = makeCanvas(32, 32);
+  const ctx = c.getContext('2d');
+  // Legs
+  const legs = [[2, 10], [2, 16], [2, 22], [24, 10], [24, 16], [24, 22]];
+  legs.forEach(([x, y]) => {
+    outlineBox(ctx, x, y, 6, 4, '#3C3236', '#5C4D52', '#1F191C', '#111111');
+  });
+  outlineBox(ctx, 7, 9, 18, 15, '#3A2E32', '#5A4A4F', '#241B1E', '#111111');
+  // Glowing red eyes cluster
+  rect(ctx, 10, 15, 4, 3, '#FF2A2A');
+  rect(ctx, 18, 15, 4, 3, '#FF2A2A');
+  rect(ctx, 14, 17, 2, 2, '#FF5252');
+  rect(ctx, 16, 17, 2, 2, '#FF5252');
+  px(ctx, 11, 15, '#FFD0D0');
+  px(ctx, 19, 15, '#FFD0D0');
+  return c;
+}
+
+function buildCreeper(flash = false) {
+  const c = makeCanvas(32, 32);
+  const ctx = c.getContext('2d');
+  const pal = flash
+    ? ['#FFFFFF', '#F0FFF0', '#FFFFFF', '#E5FFE5']
+    : ['#34CE42', '#55E85E', '#219E2D', '#80FF85'];
+  outlineBox(ctx, 9, 2, 14, 12, pal[0], pal[3], pal[2], '#103B14');
+  fillNoise(ctx, 10, 3, 12, 10, pal, 6);
+  // Iconic face
+  const face = flash ? '#262626' : '#0E1F10';
+  rect(ctx, 11, 6, 4, 3, face);
+  rect(ctx, 17, 6, 4, 3, face);
+  rect(ctx, 14, 9, 4, 4, face);
+  rect(ctx, 12, 11, 2, 3, face);
+  rect(ctx, 18, 11, 2, 3, face);
+  // Body & legs
+  outlineBox(ctx, 10, 14, 12, 11, pal[0], pal[3], pal[2], '#103B14');
+  fillNoise(ctx, 11, 15, 10, 9, pal, 19);
+  outlineBox(ctx, 8, 24, 6, 6, pal[0], pal[3], pal[2], '#103B14');
+  outlineBox(ctx, 18, 24, 6, 6, pal[0], pal[3], pal[2], '#103B14');
+  return c;
+}
+
+function buildPiglin() {
+  const c = makeCanvas(32, 32);
+  const ctx = c.getContext('2d');
+  outlineBox(ctx, 8, 2, 16, 12, '#F3A683', '#FFD0B5', '#C87854', '#261414');
+  rect(ctx, 6, 5, 3, 5, '#E6B800');
+  rect(ctx, 23, 5, 3, 5, '#E6B800');
+  rect(ctx, 11, 7, 3, 2, '#1E1111');
+  rect(ctx, 18, 7, 3, 2, '#1E1111');
+  rect(ctx, 13, 10, 6, 3, '#D47B5B');
+  outlineBox(ctx, 8, 14, 16, 10, '#5D4037', '#8D6E63', '#3E2723', '#261414');
+  rect(ctx, 12, 16, 8, 3, '#FFD43B');
+  outlineBox(ctx, 9, 23, 6, 7, '#4E342E', '#6D4C41', '#2B1B17', '#261414');
+  outlineBox(ctx, 17, 23, 6, 7, '#4E342E', '#6D4C41', '#2B1B17', '#261414');
+  return c;
+}
+
+function buildBlaze(ice = false) {
+  const c = makeCanvas(32, 32);
+  const ctx = c.getContext('2d');
+  const main = ice ? '#38BDF8' : '#FFE042';
+  const hi = '#FFFFFF';
+  const dark = ice ? '#0284C7' : '#F97316';
+  outlineBox(ctx, 9, 3, 14, 11, main, hi, dark, '#2E1804');
+  rect(ctx, 11, 8, 3, 2, '#1E1111');
+  rect(ctx, 18, 8, 3, 2, '#1E1111');
+  // Floating rods
+  const rods = [[4, 12], [24, 11], [7, 21], [21, 20], [14, 18]];
+  rods.forEach(([x, y]) => {
+    outlineBox(ctx, x, y, 4, 8, main, hi, dark, '#2E1804');
+  });
+  return c;
+}
+
+function buildGolem(snow = false) {
+  const c = makeCanvas(32, 32);
+  const ctx = c.getContext('2d');
+  const body = snow ? '#E0F2FE' : '#CFD8DC';
+  const hi = '#FFFFFF';
+  const dark = snow ? '#7DD3FC' : '#78909C';
+  outlineBox(ctx, 8, 2, 16, 12, body, hi, dark, '#263238');
+  rect(ctx, 11, 7, 3, 2, snow ? '#0284C7' : '#EF4444');
+  rect(ctx, 18, 7, 3, 2, snow ? '#0284C7' : '#EF4444');
+  rect(ctx, 15, 9, 2, 4, snow ? '#F97316' : '#90A4AE');
+  outlineBox(ctx, 5, 13, 22, 12, body, hi, dark, '#263238');
+  rect(ctx, 7, 15, 6, 4, snow ? '#38BDF8' : '#63C74D');
+  outlineBox(ctx, 1, 14, 5, 13, body, hi, dark, '#263238');
+  outlineBox(ctx, 26, 14, 5, 13, body, hi, dark, '#263238');
+  outlineBox(ctx, 8, 24, 6, 7, body, hi, dark, '#263238');
+  outlineBox(ctx, 18, 24, 6, 7, body, hi, dark, '#263238');
+  return c;
+}
+
+function makeCrowned(base) {
+  const c = makeCanvas(32, 32);
+  const ctx = c.getContext('2d');
+  ctx.drawImage(base, 0, 2, 32, 30);
+  // Rich golden crown
+  rect(ctx, 9, 0, 14, 6, '#4A2C06');
+  rect(ctx, 10, 2, 12, 3, '#FFD43B');
+  rect(ctx, 10, 1, 2, 3, '#FFF59D');
+  rect(ctx, 15, 0, 2, 4, '#FFF59D');
+  rect(ctx, 20, 1, 2, 3, '#FFF59D');
+  rect(ctx, 15, 3, 2, 2, '#FF2A2A');
+  return c;
+}
+
+function buildVillager() {
+  return upscale16((ctx) => {
+    rect(ctx, 5, 1, 6, 6, '#24170E');
+    rect(ctx, 6, 2, 4, 4, '#C68B53');
+    rect(ctx, 7, 3, 1, 1, '#1E293B');
+    rect(ctx, 9, 3, 1, 1, '#1E293B');
+    rect(ctx, 4, 7, 8, 6, '#6D4C41');
+    rect(ctx, 5, 13, 2, 3, '#4E342E');
+    rect(ctx, 9, 13, 2, 3, '#4E342E');
+  });
+}
+
+export const SPRITES = {
+  emerald: buildEmerald(),
+  ore: buildOre(),
+  ticket: buildTicket(),
+  xp: buildXpOrb(),
+  apple: buildApple(),
+  chest: buildCaseSprite('wood'),
+  case_wood: buildCaseSprite('wood'),
+  case_iron: buildCaseSprite('iron'),
+  case_diamond: buildCaseSprite('diamond'),
+  case_mythic: buildCaseSprite('mythic'),
+  tnt: buildTnt(),
+  gold_vein: buildGoldVein(),
+  magnet_star: buildMagnetStar(),
+  bow: buildSimpleIcon('bow'),
+  pickaxe: buildSimpleIcon('pickaxe'),
+  lightning: buildSimpleIcon('lightning'),
+  fire: buildSimpleIcon('fire'),
+  boots: buildSimpleIcon('boots'),
+  fish: buildSimpleIcon('fish'),
+  keep: buildSimpleIcon('keep'),
+  farm: buildSimpleIcon('farm'),
+  mine: buildSimpleIcon('mine'),
+  smithy: buildSimpleIcon('smithy'),
+  enchant: buildSimpleIcon('enchant'),
+  sword: buildSwordTier('#38BDF8', '#0284C7'),
+  villager: buildVillager(),
+  water0: buildWaterTile(0),
+  water1: buildWaterTile(1),
+  cobble: buildCobbleTile(),
+  trees: {
+    meadow: buildTree('meadow'),
+    birch: buildTree('birch'),
+    frost: buildTree('frost'),
+    nether: buildTree('nether'),
+  },
+  tiles: {
+    meadow: [0, 1, 2, 3].map((v) => buildBiomeTile(v, 'meadow')),
+    birch: [0, 1, 2, 3].map((v) => buildBiomeTile(v, 'birch')),
+    frost: [0, 1, 2, 3].map((v) => buildBiomeTile(v, 'frost')),
+    nether: [0, 1, 2, 3].map((v) => buildBiomeTile(v, 'nether')),
+  },
+  mobs: {
+    slime: buildSlime(),
+    slime_king: makeCrowned(buildSlime('#3DE37B', '#C4FFD7', '#138A40')),
+    zombie: buildZombie(),
+    skeleton: buildSkeleton(false),
+    frost_skeleton: buildSkeleton(true),
+    spider: buildSpider(),
+    creeper: buildCreeper(false),
+    creeper_flash: buildCreeper(true),
+    piglin: buildPiglin(),
+    blaze: buildBlaze(false),
+    golem: makeCrowned(buildGolem(false)),
+    snow_golem: buildGolem(true),
+    ice_lord: makeCrowned(buildBlaze(true)),
+    nether_lord: makeCrowned(buildBlaze(false)),
+  },
+};
+
+export function getItemSprite(slot, tier = 0) {
+  const r = RARITIES[tier] || RARITIES[0];
+  const key = `item_${slot}_${tier}`;
+  if (SPRITES[key]) return SPRITES[key];
+  let canvas;
+  if (slot === 'weapon') canvas = buildSwordTier(r.color, r.frame);
+  else if (slot === 'armor') canvas = buildArmorTier(r.color, r.frame);
+  else if (slot === 'helmet') canvas = buildHelmetTier(r.color, r.frame);
+  else canvas = buildAmuletTier(r.color, r.frame);
+  SPRITES[key] = canvas;
+  return canvas;
+}
+
+export function getIconUrl(name) {
+  const key = `url_${name}`;
+  if (iconCache.has(key)) return iconCache.get(key);
+  const canvas = SPRITES[name] || SPRITES.emerald;
+  const url = canvas.toDataURL('image/png');
+  iconCache.set(key, url);
+  return url;
+}
+
+export function getItemIconUrl(slot, tier = 0) {
+  const key = `url_item_${slot}_${tier}`;
+  if (iconCache.has(key)) return iconCache.get(key);
+  const url = getItemSprite(slot, tier).toDataURL('image/png');
+  iconCache.set(key, url);
+  return url;
+}

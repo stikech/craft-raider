@@ -1,0 +1,48 @@
+name: Deploy Game
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Stamp version.json
+        run: |
+          SHORT_SHA="${GITHUB_SHA::8}"
+          STAMP="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          printf '{\n  "version": "%s",\n  "updatedAt": "%s"\n}\n' "$SHORT_SHA" "$STAMP" > version.json
+          cat version.json
+
+      - name: Build static site directory
+        run: |
+          rm -rf _site
+          mkdir -p _site
+          cp index.html styles.css manifest.webmanifest sw.js version.json _site/
+          cp -r icons src _site/
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

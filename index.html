@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#4FC3F7" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
+  <title>Крафт-База — Пиксельный Тайкун</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app" class="app-frame">
+    <!-- Top resource HUD -->
+    <header id="top-hud" class="top-hud">
+      <div class="hud-badge hud-level" title="Уровень базы">
+        <span class="badge-icon" data-icon="keep"></span>
+        <div class="badge-stack">
+          <span class="badge-label">База</span>
+          <strong id="hud-base-level">Ур. 1</strong>
+        </div>
+      </div>
+
+      <div class="hud-resources">
+        <div class="res-pill res-emerald">
+          <span class="badge-icon" data-icon="emerald"></span>
+          <strong id="hud-emeralds">45</strong>
+        </div>
+        <div class="res-pill res-ore">
+          <span class="badge-icon" data-icon="ore"></span>
+          <strong id="hud-ore">12</strong>
+        </div>
+        <div class="res-pill res-ticket">
+          <span class="badge-icon" data-icon="ticket"></span>
+          <strong id="hud-tickets">3</strong>
+        </div>
+      </div>
+
+      <button id="btn-mute" class="icon-btn" type="button" aria-label="Звук">🔊</button>
+    </header>
+
+    <!-- Main scrollable view area -->
+    <main id="main-content" class="main-content">
+      <!-- TAB 1: BASE -->
+      <section id="tab-base" class="tab-view active">
+        <div class="base-canvas-wrap">
+          <canvas id="base-canvas"></canvas>
+          <div class="base-banner">
+            <span class="base-title">Солнечный Остров</span>
+            <span id="base-passive-rate" class="passive-chip">+0/с</span>
+          </div>
+          <button id="btn-collect-all" class="harvest-btn hidden" type="button">
+            Собрать <span id="harvest-summary"></span>
+          </button>
+        </div>
+
+        <div class="stage-strip">
+          <div class="stage-strip-head">
+            <span class="strip-label">Зона вылазки (6 мин • 2 мини-босса + босс)</span>
+            <button id="btn-open-stages" class="mini-link-btn" type="button">Карты</button>
+          </div>
+          <div class="stage-launch-row">
+            <div class="stage-preview">
+              <div id="selected-stage-swatch" class="stage-swatch"></div>
+              <div class="stage-meta">
+                <strong id="selected-stage-name">Солнечный Луг</strong>
+                <span id="selected-stage-info">00:00 / 06:00 • Новый старт</span>
+              </div>
+            </div>
+            <button id="btn-start-battle" class="btn-block btn-emerald btn-play" type="button">
+              В БОЙ!
+            </button>
+          </div>
+          <div class="stage-progress-wrap">
+            <div class="stage-progress-track">
+              <div id="stage-progress-fill" class="stage-progress-fill"></div>
+              <span class="stage-pin pin-mb1" title="Мини-босс 1 (2:00)">2м</span>
+              <span class="stage-pin pin-mb2" title="Мини-босс 2 (4:00)">4м</span>
+              <span class="stage-pin pin-boss" title="Босс (6:00)">👑</span>
+            </div>
+            <div class="stage-progress-caption">
+              <span id="stage-checkpoint-label">Прогресс сохраняется при смерти!</span>
+              <button id="btn-reset-stage" class="text-reset-btn hidden" type="button">↺ Сначала</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel-section">
+          <div class="section-head">
+            <h2>Постройки базы</h2>
+            <span id="base-tier-tag" class="tier-pill">Деревянная</span>
+          </div>
+          <div id="buildings-list" class="card-list"></div>
+        </div>
+      </section>
+
+      <!-- TAB 2: HERO -->
+      <section id="tab-hero" class="tab-view">
+        <div class="hero-summary-card">
+          <div class="hero-avatar-box">
+            <canvas id="hero-preview-canvas" width="96" height="96"></canvas>
+          </div>
+          <div class="hero-stats-grid" id="hero-stats-grid"></div>
+        </div>
+
+        <div class="panel-section">
+          <div class="section-head">
+            <h2>Экипировка</h2>
+            <button id="btn-merge-all" class="btn-block btn-diamond btn-sm" type="button">
+              Слить всё
+            </button>
+          </div>
+          <div id="equipped-slots" class="equipped-grid"></div>
+        </div>
+
+        <div class="panel-section">
+          <div class="section-head">
+            <h2>Инвентарь</h2>
+            <span id="inv-hint" class="muted-hint">3 одинаковых → улучшение</span>
+          </div>
+          <div id="inventory-grid" class="inventory-grid"></div>
+        </div>
+
+        <div class="panel-section">
+          <div class="section-head">
+            <h2>Прокачка героя</h2>
+          </div>
+          <div id="hero-upgrades-list" class="card-list"></div>
+        </div>
+
+        <div class="panel-section danger-row">
+          <button id="btn-reset-save" class="mini-link-btn" type="button">Сбросить весь прогресс</button>
+        </div>
+      </section>
+
+      <!-- TAB 3: CASES -->
+      <section id="tab-cases" class="tab-view">
+        <div class="cases-hero-banner">
+          <div class="cases-hero-icon" data-icon="case_diamond"></div>
+          <div>
+            <h2>Кейсы со снаряжением</h2>
+            <p>Открывай кейсы за изумруды или выбивай их с боссов! Кузница повышает шанс редких вещей.</p>
+          </div>
+        </div>
+
+        <div class="panel-section">
+          <div class="section-head">
+            <h2>Редкости предметов</h2>
+            <span id="cases-smithy-bonus" class="tier-pill">Кузница: +0%</span>
+          </div>
+          <div id="rarity-legend" class="rarity-legend"></div>
+        </div>
+
+        <div class="panel-section">
+          <div class="section-head">
+            <h2>Доступные кейсы</h2>
+            <span id="cases-free-total" class="tier-pill">Подарочных: 1</span>
+          </div>
+          <div id="cases-list" class="cases-list"></div>
+        </div>
+      </section>
+
+      <!-- TAB 4: MINIGAMES -->
+      <section id="tab-minigames" class="tab-view">
+        <div class="panel-section">
+          <div class="section-head">
+            <h2>Мини-игры</h2>
+            <span class="ticket-chip">Билеты: <strong id="mg-tickets-count">3</strong></span>
+          </div>
+          <p class="mg-intro">Разбивай жилы и лови сокровища, чтобы быстрее качать базу и открывать новые кейсы.</p>
+          <div id="minigames-list" class="mg-list"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom navigation -->
+    <nav id="bottom-nav" class="bottom-nav" aria-label="Навигация">
+      <button class="nav-btn active" data-tab="base" type="button">
+        <span class="nav-icon" data-icon="keep"></span>
+        <span>База</span>
+      </button>
+      <button class="nav-btn" data-tab="hero" type="button">
+        <span class="nav-icon" data-icon="sword"></span>
+        <span>Герой</span>
+      </button>
+      <button class="nav-btn" data-tab="cases" type="button">
+        <span class="nav-icon" data-icon="case_wood"></span>
+        <span>Кейсы</span>
+        <span id="nav-cases-dot" class="nav-dot hidden">1</span>
+      </button>
+      <button class="nav-btn" data-tab="minigames" type="button">
+        <span class="nav-icon" data-icon="pickaxe"></span>
+        <span>Игры</span>
+      </button>
+    </nav>
+
+    <!-- FULLSCREEN BATTLE OVERLAY -->
+    <div id="battle-overlay" class="battle-overlay hidden">
+      <canvas id="battle-canvas"></canvas>
+      <div class="fury-vignette"></div>
+
+      <div class="battle-hud-top">
+        <div class="battle-top-row">
+          <div class="battle-timer-box">
+            <span id="battle-stage-label">Луг</span>
+            <strong id="battle-timer">06:00</strong>
+          </div>
+
+          <div class="battle-loot-row">
+            <span class="battle-chip"><span class="mini-px" data-icon="emerald"></span><span id="battle-emeralds">0</span></span>
+            <span class="battle-chip"><span class="mini-px" data-icon="ore"></span><span id="battle-ore">0</span></span>
+            <span class="battle-chip"><span class="mini-px" data-icon="case_wood"></span><span id="battle-cases">0</span></span>
+          </div>
+
+          <div class="battle-ctrl-btns">
+            <button id="btn-battle-speed" class="battle-mini-btn" type="button">1x</button>
+            <button id="btn-battle-pause" class="battle-mini-btn" type="button">II</button>
+          </div>
+        </div>
+
+        <div class="xp-bar-wrap">
+          <div id="battle-xp-fill" class="xp-bar-fill"></div>
+          <span id="battle-level-text" class="xp-bar-text">Ур. 1</span>
+        </div>
+
+        <div class="battle-action-strip">
+          <div id="battle-combo-badge" class="combo-badge hidden">×2</div>
+          <div class="fury-bar-wrap">
+            <div id="battle-fury-fill" class="fury-bar-fill"></div>
+            <span id="battle-fury-text" class="fury-bar-text">ЯРОСТЬ</span>
+          </div>
+          <span id="battle-next-milestone" class="milestone-chip">МБ1: 02:00</span>
+        </div>
+
+        <div id="boss-hp-wrap" class="boss-hp-wrap hidden">
+          <span id="boss-name-label" class="boss-name">Король Слизней</span>
+          <div class="boss-bar-bg">
+            <div id="boss-hp-fill" class="boss-bar-fill"></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="battle-banner" class="battle-banner hidden"></div>
+
+      <div class="battle-hud-bottom">
+        <div class="battle-bottom-actions">
+          <div id="battle-skills-strip" class="battle-skills-strip"></div>
+          <button id="btn-battle-dash" class="dash-btn" type="button">
+            <div id="dash-cd-fill" class="dash-cd-fill"></div>
+            <span class="dash-label">⚡<br>РЫВОК</span>
+          </button>
+        </div>
+        <div class="hp-bar-wrap">
+          <div id="battle-hp-fill" class="hp-bar-fill"></div>
+          <span id="battle-hp-text" class="hp-bar-text">100 / 100</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: LEVEL UP PERKS -->
+    <div id="modal-levelup" class="modal-backdrop hidden">
+      <div class="modal-card modal-perk">
+        <h2 class="modal-title">Новый уровень!</h2>
+        <p class="modal-sub">Выбери усиление (сохраняется на этой карте)</p>
+        <div id="perk-choices" class="perk-list"></div>
+      </div>
+    </div>
+
+    <!-- MODAL: PAUSE -->
+    <div id="modal-pause" class="modal-backdrop hidden">
+      <div class="modal-card">
+        <h2 class="modal-title">Пауза</h2>
+        <p class="modal-sub">Точка сохранения и весь лут останутся на месте!</p>
+        <div class="modal-actions-stack">
+          <button id="btn-resume" class="btn-block btn-emerald" type="button">Продолжить бой</button>
+          <button id="btn-retreat" class="btn-block btn-oak" type="button">На базу (сохранить точку)</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: BATTLE SUMMARY -->
+    <div id="modal-summary" class="modal-backdrop hidden">
+      <div class="modal-card">
+        <h2 id="summary-title" class="modal-title">Победа!</h2>
+        <p id="summary-sub" class="modal-sub">Босс повержен!</p>
+        <div id="summary-rewards" class="reward-grid"></div>
+        <div id="summary-checkpoint-note" class="checkpoint-note hidden"></div>
+        <div class="modal-actions-stack">
+          <button id="btn-summary-next" class="btn-block btn-emerald hidden" type="button">Следующий уровень →</button>
+          <button id="btn-summary-close" class="btn-block btn-oak" type="button">На базу</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: STAGE SELECTOR -->
+    <div id="modal-stages" class="modal-backdrop hidden">
+      <div class="modal-card">
+        <div class="modal-head-row">
+          <h2 class="modal-title">Карты (6 мин)</h2>
+          <button id="btn-close-stages" class="close-x" type="button">✕</button>
+        </div>
+        <div id="stages-modal-list" class="card-list"></div>
+      </div>
+    </div>
+
+    <!-- MODAL: CASE ROULETTE -->
+    <div id="modal-case-open" class="modal-backdrop hidden">
+      <div class="modal-card modal-roulette">
+        <div class="modal-head-row">
+          <h2 id="case-modal-title" class="modal-title">Открытие кейса</h2>
+          <button id="btn-case-skip" class="mini-link-btn" type="button">Пропустить</button>
+        </div>
+
+        <div class="roulette-window">
+          <div class="roulette-needle"></div>
+          <div id="roulette-track" class="roulette-track"></div>
+        </div>
+
+        <div id="case-result-box" class="chest-loot-display hidden"></div>
+
+        <div class="modal-actions-stack">
+          <button id="btn-case-again" class="btn-block btn-gold hidden" type="button">Открыть ещё</button>
+          <button id="btn-case-close" class="btn-block btn-emerald hidden" type="button">Забрать</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: OFFLINE INCOME -->
+    <div id="modal-offline" class="modal-backdrop hidden">
+      <div class="modal-card">
+        <h2 class="modal-title">С возвращением!</h2>
+        <p id="offline-sub" class="modal-sub">Пока тебя не было, ферма и шахта работали:</p>
+        <div id="offline-rewards" class="reward-grid"></div>
+        <button id="btn-claim-offline" class="btn-block btn-emerald" type="button">Забрать</button>
+      </div>
+    </div>
+
+    <!-- MODAL: MINIGAME PLAYER -->
+    <div id="modal-minigame" class="modal-backdrop hidden">
+      <div class="modal-card modal-mg">
+        <div class="modal-head-row">
+          <h2 id="mg-player-title" class="modal-title">Алмазная Шахта</h2>
+          <button id="btn-close-minigame" class="close-x" type="button">✕</button>
+        </div>
+        <div class="mg-canvas-wrap">
+          <canvas id="minigame-canvas"></canvas>
+        </div>
+        <p id="mg-player-hint" class="mg-hint">Нажми на экран, когда бегунок в зелёной зоне!</p>
+        <div id="mg-player-result" class="mg-result hidden"></div>
+        <div class="mg-actions">
+          <button id="btn-mg-retry" class="btn-block btn-emerald hidden" type="button">Ещё раз</button>
+          <button id="btn-mg-done" class="btn-block btn-oak hidden" type="button">Готово</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Floating toast notifications -->
+    <div id="toast-container" class="toast-container"></div>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
