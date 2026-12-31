@@ -87,7 +87,7 @@ public sealed partial class MainController : Control
         {
             var r = _store.OfflineReport;
             _store.OfflineReport = null;
-            ShowOfflineModal(r);
+            OpenOfflineModal(r);
         }
     }
 

@@ -16,7 +16,7 @@ public sealed partial class UpdateChecker : Node
 
     public override void _Ready()
     {
-        if (BuildInfo.Version == "dev") return;
+        if (string.Equals(BuildInfo.Version, "dev", StringComparison.Ordinal)) return;
         _req = new HttpRequest();
         AddChild(_req);
         _req.RequestCompleted += OnRequestCompleted;
