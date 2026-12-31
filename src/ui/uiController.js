@@ -13,6 +13,7 @@ import {
   formatNum,
   formatTime,
   getPassiveBonus,
+  getStagePerks,
   getTierLabel,
 } from '../state/config.js';
 import { getHeroSprite, getIconUrl, getItemIconUrl } from '../assets/sprites.js';
@@ -56,6 +57,10 @@ export class UIController {
     }
 
     sound.setMuted(store.state.muted);
+    sound.playMenuMusic();
+    const unlockOnce = () => sound.unlock();
+    window.addEventListener('pointerdown', unlockOnce, { once: true });
+    window.addEventListener('keydown', unlockOnce, { once: true });
     this.updateMuteBtn();
     this.loadVersionBadge();
   }
@@ -133,7 +138,7 @@ export class UIController {
     document.getElementById('dev-unlock-stages').addEventListener('click', () => {
       this.store.devUnlockAllStages();
       sound.click();
-      this.toast('DEV: Все 4 карты открыты');
+      this.toast('DEV: Все 14 карт открыты');
     });
     document.getElementById('dev-unlock-pets').addEventListener('click', () => {
       this.store.devUnlockAllPets();
@@ -239,6 +244,15 @@ export class UIController {
       this.toast(`DEV: Эволюционировано оружий: ${cnt}`);
       this.renderDevBattleState();
     });
+    const stagePerksBtn = document.getElementById('dev-stage-perks');
+    if (stagePerksBtn) {
+      stagePerksBtn.addEventListener('click', () => {
+        if (!this.battle) return;
+        this.battle.devGrantStagePerks();
+        sound.legendary();
+        this.renderDevBattleState();
+      });
+    }
 
     document.getElementById('btn-collect-all').addEventListener('click', (e) => {
       e.stopPropagation();
@@ -335,6 +349,7 @@ export class UIController {
         this.battle.destroy();
         this.battle = null;
       }
+      sound.playMenuMusic();
       this.renderAll();
     });
 
@@ -517,22 +532,27 @@ export class UIController {
 
     const wrap = document.getElementById('stages-modal-list');
     wrap.innerHTML = '';
-    STAGES.forEach((st) => {
+    STAGES.forEach((st, idx) => {
       const unlocked = this.store.isStageUnlocked(st.id);
       const selected = this.store.state.selectedStageId === st.id;
       const cleared = this.store.state.clearedStages.includes(st.id);
       const cp = this.store.getStageProgress(st.id);
+      const stagePerks = getStagePerks(st.id);
+      const perksLine = stagePerks.length
+        ? `<div class="card-desc" style="color:#6D28D9;font-size:10px;">✨ 5 способн.: ${stagePerks.map((p) => p.name).join(', ')}</div>`
+        : '';
       const card = document.createElement('div');
       card.className = 'item-card';
       card.innerHTML = `
         <div class="stage-swatch" style="width:42px;height:42px;background:${st.swatch}"></div>
         <div class="card-info">
           <div class="card-title-row">
-            <span class="card-title">${st.name}</span>
+            <span class="card-title">#${idx + 1} ${st.name}</span>
             ${cleared ? '<span class="card-lv">Пройдено</span>' : ''}
             ${cp && !cleared ? `<span class="card-lv" style="background:#F59E0B">${formatTime(cp.elapsed)}</span>` : ''}
           </div>
           <div class="card-desc">06:00 • ${st.desc}</div>
+          ${perksLine}
           ${!unlocked ? `<div class="card-desc" style="color:#B71C1C">Нужна База Ур. ${st.unlockBaseLv} или победа ранее</div>` : ''}
         </div>
         <button class="btn-block ${selected ? 'btn-gold' : 'btn-emerald'} btn-sm" ${unlocked ? '' : 'disabled'}>
@@ -867,10 +887,11 @@ export class UIController {
     const winWidth = track.parentElement.getBoundingClientRect().width || 330;
     const targetX = -(winCenter - winWidth / 2);
 
-    // Subtle ticks during spin
+    // Latch clunk + escalating ticks during spin
+    sound.caseLatch();
     let tickCount = 0;
     this.rouletteTimer = setInterval(() => {
-      sound.tick();
+      sound.caseTick(tickCount);
       tickCount += 1;
       if (tickCount >= 18) this.clearRoulette();
     }, 150);
@@ -898,8 +919,7 @@ export class UIController {
     const slotDef = SLOTS[res.item.slot];
     const passive = getPassiveBonus(res.item.slot, res.item.tier);
 
-    if (res.item.tier >= 3) sound.legendary();
-    else sound.chest();
+    sound.caseReveal(res.item.tier);
 
     document.getElementById('btn-case-skip').classList.add('hidden');
     const resultBox = document.getElementById('case-result-box');
@@ -1033,6 +1053,7 @@ export class UIController {
 
   startBattle(stage) {
     if (this.battle) this.battle.destroy();
+    sound.playBattleMusic();
     const overlay = document.getElementById('battle-overlay');
     overlay.classList.remove('hidden', 'fury-active');
     document.getElementById('battle-stage-label').textContent = stage.short;
@@ -1054,15 +1075,11 @@ export class UIController {
         const strip = document.getElementById('battle-skills-strip');
         strip.innerHTML = '';
         Object.entries(perks).forEach(([id, lv]) => {
-          const iconMap = {
-            sword: 'sword', shield: 'shield', bow: 'bow', pickaxes: 'pickaxe',
-            lightning: 'lightning', fire: 'fire', haste: 'boots', magnet: 'xp',
-            comet: 'comet', summon: 'summon', frost_nova: 'frost_nova',
-            tnt_barrage: 'tnt_barrage', vampirism: 'vampirism',
-          };
+          const pDef = PERKS.find((p) => p.id === id);
+          const icon = pDef ? pDef.icon : 'sword';
           const slot = document.createElement('div');
           slot.className = 'skill-slot';
-          slot.innerHTML = `<img src="${getIconUrl(iconMap[id] || 'sword')}" alt="" /><span>${lv >= 6 ? '★' : lv}</span>`;
+          slot.innerHTML = `<img src="${getIconUrl(icon)}" alt="" /><span>${lv >= 6 ? '★' : lv}</span>`;
           strip.appendChild(slot);
         });
       },
@@ -1178,6 +1195,10 @@ export class UIController {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'dev-skill-btn';
+      if (p.stageId && p.stageId === this.battle.stage.id) {
+        btn.style.background = '#EDE9FE';
+        btn.style.borderColor = '#7C3AED';
+      }
       btn.innerHTML = `
         <img src="${getIconUrl(p.icon)}" alt="" />
         <span>${p.name.split(' ')[0]}</span>

@@ -633,21 +633,21 @@ class GameStore {
 
   devUpgradeKeep(toMax = false) {
     if (toMax) {
-      this.state.buildings.keep = 10;
-      this.state.buildings.farm = Math.max(this.state.buildings.farm || 0, 8);
-      this.state.buildings.mine = Math.max(this.state.buildings.mine || 0, 8);
-      this.state.buildings.smithy = Math.max(this.state.buildings.smithy || 0, 8);
-      this.state.buildings.enchant = Math.max(this.state.buildings.enchant || 0, 6);
+      this.state.buildings.keep = 15;
+      this.state.buildings.farm = Math.max(this.state.buildings.farm || 0, 15);
+      this.state.buildings.mine = Math.max(this.state.buildings.mine || 0, 15);
+      this.state.buildings.smithy = Math.max(this.state.buildings.smithy || 0, 12);
+      this.state.buildings.enchant = Math.max(this.state.buildings.enchant || 0, 12);
     } else {
-      this.state.buildings.keep = Math.min(10, (this.state.buildings.keep || 1) + 1);
+      this.state.buildings.keep = Math.min(15, (this.state.buildings.keep || 1) + 1);
     }
     this.emit();
   }
 
   devUnlockAllStages() {
-    if (this.state.buildings.keep < 4) this.state.buildings.keep = 4;
-    for (const id of ['meadow', 'birch', 'frost']) {
-      if (!this.state.clearedStages.includes(id)) this.state.clearedStages.push(id);
+    if (this.state.buildings.keep < 14) this.state.buildings.keep = 14;
+    for (const st of STAGES) {
+      if (!this.state.clearedStages.includes(st.id)) this.state.clearedStages.push(st.id);
     }
     this.emit();
   }

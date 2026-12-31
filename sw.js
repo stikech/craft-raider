@@ -1,4 +1,4 @@
-const CACHE_NAME = 'craftbase-v2';
+const CACHE_NAME = 'craftbase-v3';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();

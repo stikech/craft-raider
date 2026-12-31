@@ -1,4 +1,4 @@
-import { RARITIES } from '../state/config.js';
+import { PERKS, RARITIES } from '../state/config.js';
 
 function makeCanvas(w = 32, h = 32) {
   const c = document.createElement('canvas');
@@ -73,6 +73,36 @@ function buildBiomeTile(variant = 0, biome = 'meadow') {
   } else if (biome === 'nether') {
     pal = ['#992822', '#AD332B', '#7F1E1A', '#C44537', '#631613'];
     flowerA = '#FF9F1C'; flowerB = '#FFD43B';
+  } else if (biome === 'desert') {
+    pal = ['#E6C27A', '#F0D08A', '#D4AD63', '#F7DE9E', '#C29A52'];
+    flowerA = '#4ADE80'; flowerB = '#F59E0B';
+  } else if (biome === 'mushroom') {
+    pal = ['#7E6B8F', '#8F7BA1', '#6B5A7A', '#A592B8', '#574666'];
+    flowerA = '#EF4444'; flowerB = '#E879F9';
+  } else if (biome === 'jungle') {
+    pal = ['#3A8F3E', '#47A34B', '#2E7832', '#57BD5B', '#235E26'];
+    flowerA = '#FACC15'; flowerB = '#EC4899';
+  } else if (biome === 'ocean') {
+    pal = ['#2D7D8A', '#3A92A1', '#216672', '#4FA9B8', '#1A5059'];
+    flowerA = '#67E8F9'; flowerB = '#FB7185';
+  } else if (biome === 'mansion') {
+    pal = ['#4E392E', '#5C4437', '#3D2B22', '#6B5041', '#2E2019'];
+    flowerA = '#A855F7'; flowerB = '#CBD5E1';
+  } else if (biome === 'amethyst') {
+    pal = ['#5B3A75', '#6E468F', '#482C5E', '#8A5BAD', '#37214A'];
+    flowerA = '#F0ABFC'; flowerB = '#60A5FA';
+  } else if (biome === 'basalt') {
+    pal = ['#3E3B42', '#4D4952', '#302D33', '#5D5863', '#232126'];
+    flowerA = '#F97316'; flowerB = '#FDE047';
+  } else if (biome === 'deepdark') {
+    pal = ['#14282E', '#1B363E', '#0E1D21', '#234650', '#0A1518'];
+    flowerA = '#2DD4BF'; flowerB = '#06B6D4';
+  } else if (biome === 'bastion') {
+    pal = ['#382B2E', '#47373B', '#2A2022', '#594449', '#1E1618'];
+    flowerA = '#FACC15'; flowerB = '#F59E0B';
+  } else if (biome === 'end_citadel') {
+    pal = ['#D8D39E', '#E6E2B0', '#C7C18B', '#F0ECC2', '#B3AC76'];
+    flowerA = '#C084FC'; flowerB = '#A855F7';
   }
 
   fillNoise(ctx, 0, 0, 32, 32, pal, variant * 17 + biome.length * 31);
@@ -156,6 +186,56 @@ function buildTree(biome = 'meadow') {
     leaf = '#1D7874'; leafHi = '#E0F7FF'; leafDark = '#114B4F'; trunk = '#6D4C41'; trunkHi = '#8D6E63';
   } else if (biome === 'nether') {
     leaf = '#DC2626'; leafHi = '#FF6B4A'; leafDark = '#7F1D1D'; trunk = '#472D30'; trunkHi = '#6B4246';
+  } else if (biome === 'desert') {
+    rect(ctx, 10, 39, 20, 6, 'rgba(0,0,0,0.22)');
+    outlineBox(ctx, 15, 8, 10, 35, '#22C55E', '#86EFAC', '#166534');
+    outlineBox(ctx, 8, 18, 8, 10, '#22C55E', '#86EFAC', '#166534');
+    outlineBox(ctx, 24, 14, 8, 10, '#22C55E', '#86EFAC', '#166534');
+    rect(ctx, 17, 6, 6, 3, '#FACC15');
+    return c;
+  } else if (biome === 'mushroom') {
+    rect(ctx, 8, 39, 24, 6, 'rgba(0,0,0,0.22)');
+    outlineBox(ctx, 14, 22, 12, 21, '#E5D5C5', '#FFFFFF', '#A89583');
+    outlineBox(ctx, 4, 8, 32, 16, '#DC2626', '#F87171', '#7F1D1D');
+    rect(ctx, 9, 11, 5, 5, '#FFFFFF'); rect(ctx, 22, 13, 6, 5, '#FFFFFF'); rect(ctx, 16, 17, 4, 4, '#FFFFFF');
+    return c;
+  } else if (biome === 'jungle') {
+    leaf = '#16A34A'; leafHi = '#4ADE80'; leafDark = '#14532D'; trunk = '#6D4C41'; trunkHi = '#8D6E63';
+  } else if (biome === 'ocean') {
+    rect(ctx, 10, 39, 20, 6, 'rgba(0,0,0,0.22)');
+    outlineBox(ctx, 11, 10, 18, 33, '#0891B2', '#67E8F9', '#164E63');
+    rect(ctx, 14, 14, 12, 6, '#22D3EE');
+    outlineBox(ctx, 14, 4, 12, 8, '#FB7185', '#FECDD3', '#BE123C');
+    return c;
+  } else if (biome === 'mansion') {
+    leaf = '#4C1D95'; leafHi = '#7C3AED'; leafDark = '#2E1065'; trunk = '#3E2723'; trunkHi = '#5D4037';
+  } else if (biome === 'amethyst') {
+    rect(ctx, 8, 39, 24, 6, 'rgba(0,0,0,0.22)');
+    outlineBox(ctx, 13, 6, 14, 37, '#A855F7', '#F5D0FE', '#581C87');
+    outlineBox(ctx, 6, 18, 10, 22, '#C084FC', '#FFFFFF', '#6B21A8');
+    outlineBox(ctx, 24, 16, 10, 24, '#E879F9', '#FFFFFF', '#7E22CE');
+    return c;
+  } else if (biome === 'basalt') {
+    rect(ctx, 8, 39, 24, 6, 'rgba(0,0,0,0.22)');
+    outlineBox(ctx, 11, 8, 18, 35, '#475569', '#94A3B8', '#1E293B');
+    rect(ctx, 16, 12, 8, 5, '#F97316'); rect(ctx, 15, 24, 10, 4, '#FDE047');
+    return c;
+  } else if (biome === 'deepdark') {
+    rect(ctx, 8, 39, 24, 6, 'rgba(0,0,0,0.22)');
+    outlineBox(ctx, 12, 12, 16, 31, '#0F2A30', '#2DD4BF', '#051013');
+    rect(ctx, 16, 6, 8, 7, '#5EEAD4'); rect(ctx, 14, 20, 12, 4, '#14B8A6');
+    return c;
+  } else if (biome === 'bastion') {
+    rect(ctx, 8, 39, 24, 6, 'rgba(0,0,0,0.22)');
+    outlineBox(ctx, 10, 8, 20, 35, '#2B2123', '#594449', '#171112');
+    rect(ctx, 13, 12, 6, 5, '#FACC15'); rect(ctx, 20, 22, 6, 5, '#F59E0B');
+    rect(ctx, 12, 32, 14, 4, '#FDE047');
+    return c;
+  } else if (biome === 'end_citadel') {
+    rect(ctx, 8, 39, 24, 6, 'rgba(0,0,0,0.22)');
+    outlineBox(ctx, 12, 12, 16, 31, '#1E1B2E', '#6D28D9', '#09070F');
+    outlineBox(ctx, 13, 3, 14, 14, '#E879F9', '#FFFFFF', '#7E22CE');
+    return c;
   }
 
   // Ground shadow
@@ -910,6 +990,193 @@ function buildAllyMinion() {
   return c;
 }
 
+function buildTintedHumanoid(body, shirt, eye) {
+  const c = makeCanvas(32, 32);
+  const ctx = c.getContext('2d');
+  outlineBox(ctx, 9, 3, 14, 11, body, '#FFFFFF', body);
+  rect(ctx, 12, 8, 3, 2, eye); rect(ctx, 17, 8, 3, 2, eye);
+  outlineBox(ctx, 8, 14, 16, 10, shirt, shirt, '#1E1E1E');
+  outlineBox(ctx, 4, 14, 4, 8, body, '#FFFFFF', body);
+  outlineBox(ctx, 24, 14, 4, 8, body, '#FFFFFF', body);
+  outlineBox(ctx, 9, 24, 6, 7, shirt, shirt, '#111111');
+  outlineBox(ctx, 17, 24, 6, 7, shirt, shirt, '#111111');
+  return c;
+}
+
+function buildMushroomMob(giant) {
+  const c = makeCanvas(32, 32);
+  const ctx = c.getContext('2d');
+  const cap = giant ? '#9333EA' : '#DC2626';
+  outlineBox(ctx, 5, 3, 22, 11, cap, '#FFFFFF', '#4A044E');
+  rect(ctx, 9, 5, 4, 4, '#FFFFFF'); rect(ctx, 19, 6, 5, 4, '#FFFFFF');
+  outlineBox(ctx, 10, 14, 12, 11, '#E5D5C5', '#FFFFFF', '#9C8A78');
+  rect(ctx, 12, 17, 3, 2, '#24170E'); rect(ctx, 17, 17, 3, 2, '#24170E');
+  outlineBox(ctx, 9, 24, 5, 7, '#C7B4A0', '#FFFFFF', '#8A7763');
+  outlineBox(ctx, 18, 24, 5, 7, '#C7B4A0', '#FFFFFF', '#8A7763');
+  return c;
+}
+
+function buildTintedSpider(body, eye) {
+  const c = makeCanvas(32, 32);
+  const ctx = c.getContext('2d');
+  [[2, 10], [2, 16], [2, 22], [24, 10], [24, 16], [24, 22]].forEach(([x, y]) =>
+    outlineBox(ctx, x, y, 6, 4, body, body, '#111111')
+  );
+  outlineBox(ctx, 7, 9, 18, 15, body, '#FFFFFF', '#111111');
+  rect(ctx, 10, 15, 4, 3, eye); rect(ctx, 18, 15, 4, 3, eye);
+  return c;
+}
+
+function buildTintedGolem(body, shade, eye) {
+  const c = makeCanvas(32, 32);
+  const ctx = c.getContext('2d');
+  outlineBox(ctx, 8, 2, 16, 12, body, '#FFFFFF', shade);
+  rect(ctx, 11, 7, 3, 3, eye); rect(ctx, 18, 7, 3, 3, eye);
+  outlineBox(ctx, 5, 13, 22, 12, body, body, shade);
+  outlineBox(ctx, 1, 14, 5, 13, body, body, shade); outlineBox(ctx, 26, 14, 5, 13, body, body, shade);
+  outlineBox(ctx, 8, 24, 6, 7, body, body, shade); outlineBox(ctx, 18, 24, 6, 7, body, body, shade);
+  return c;
+}
+
+function buildGuardian(elder) {
+  const c = makeCanvas(32, 32);
+  const ctx = c.getContext('2d');
+  const main = elder ? '#CBD5E1' : '#0891B2';
+  const dk = elder ? '#475569' : '#155E75';
+  const sp = elder ? '#38BDF8' : '#F97316';
+  rect(ctx, 4, 13, 4, 6, sp); rect(ctx, 24, 13, 4, 6, sp); rect(ctx, 13, 3, 6, 4, sp); rect(ctx, 13, 25, 6, 4, sp);
+  outlineBox(ctx, 7, 7, 18, 18, main, '#FFFFFF', dk);
+  outlineBox(ctx, 12, 12, 8, 8, '#FFFFFF', '#FFFFFF', '#CBD5E1');
+  rect(ctx, 14, 14, 4, 4, sp);
+  return c;
+}
+
+function buildWarden() {
+  const c = makeCanvas(32, 32);
+  const ctx = c.getContext('2d');
+  rect(ctx, 4, 2, 5, 9, '#2DD4BF'); rect(ctx, 23, 2, 5, 9, '#2DD4BF');
+  outlineBox(ctx, 8, 4, 16, 11, '#0F2A30', '#2DD4BF', '#061317');
+  rect(ctx, 10, 8, 12, 4, '#0B1A1F');
+  outlineBox(ctx, 5, 14, 22, 12, '#0F2A30', '#1B4D54', '#051013');
+  rect(ctx, 12, 17, 8, 6, '#5EEAD4');
+  outlineBox(ctx, 2, 15, 4, 12, '#0F2A30', '#2DD4BF', '#051013');
+  outlineBox(ctx, 26, 15, 4, 12, '#0F2A30', '#2DD4BF', '#051013');
+  outlineBox(ctx, 9, 25, 5, 6, '#0F2A30', '#1B4D54', '#051013');
+  outlineBox(ctx, 18, 25, 5, 6, '#0F2A30', '#1B4D54', '#051013');
+  return c;
+}
+
+function buildWitherSkeleton() {
+  const c = makeCanvas(32, 32);
+  const ctx = c.getContext('2d');
+  outlineBox(ctx, 9, 2, 14, 12, '#262626', '#525252', '#000000');
+  rect(ctx, 11, 7, 4, 3, '#C084FC'); rect(ctx, 17, 7, 4, 3, '#C084FC');
+  outlineBox(ctx, 10, 14, 12, 10, '#171717', '#404040', '#000000');
+  rect(ctx, 11, 16, 10, 2, '#525252'); rect(ctx, 11, 19, 10, 2, '#525252');
+  outlineBox(ctx, 11, 24, 4, 7, '#262626', '#525252', '#000000');
+  outlineBox(ctx, 17, 24, 4, 7, '#262626', '#525252', '#000000');
+  return c;
+}
+
+function buildShulker() {
+  const c = makeCanvas(32, 32);
+  const ctx = c.getContext('2d');
+  outlineBox(ctx, 6, 5, 20, 10, '#9333EA', '#E879F9', '#581C87');
+  outlineBox(ctx, 9, 12, 14, 10, '#FEF3C7', '#FFFFFF', '#D6D3D1');
+  rect(ctx, 12, 15, 3, 3, '#24170E'); rect(ctx, 17, 15, 3, 3, '#24170E');
+  outlineBox(ctx, 6, 19, 20, 10, '#7E22CE', '#C084FC', '#4C1D95');
+  return c;
+}
+
+function buildEnderDragon() {
+  const c = makeCanvas(32, 32);
+  const ctx = c.getContext('2d');
+  rect(ctx, 1, 8, 8, 12, '#1E1B2E'); rect(ctx, 23, 8, 8, 12, '#1E1B2E');
+  rect(ctx, 2, 10, 5, 8, '#6D28D9'); rect(ctx, 25, 10, 5, 8, '#6D28D9');
+  outlineBox(ctx, 8, 5, 16, 14, '#18181B', '#52525B', '#000000');
+  rect(ctx, 10, 11, 4, 3, '#E879F9'); rect(ctx, 18, 11, 4, 3, '#E879F9');
+  rect(ctx, 12, 16, 8, 4, '#3F3F46');
+  outlineBox(ctx, 10, 19, 12, 10, '#18181B', '#4C1D95', '#000000');
+  rect(ctx, 13, 21, 6, 6, '#C084FC');
+  return c;
+}
+
+function buildSkillIcon(perkId) {
+  const perk = PERKS.find((p) => p.id === perkId);
+  const spec = perk && perk.spec;
+  const pCol = spec ? spec.primary : '#38BDF8';
+  const aCol = spec ? spec.accent : '#FFFFFF';
+  const arch = spec ? spec.archetype : 'PulseNova';
+
+  const c = makeCanvas(32, 32);
+  const ctx = c.getContext('2d');
+  outlineBox(ctx, 2, 2, 28, 28, '#1E1624', pCol, '#0F0B14', '#24170E');
+  ctx.fillStyle = pCol;
+  ctx.globalAlpha = 0.25;
+  ctx.fillRect(4, 4, 24, 24);
+  ctx.globalAlpha = 1;
+
+  if (arch === 'ProjectileVolley') {
+    [-7, 0, 7].forEach((oy) => {
+      rect(ctx, 6, 15 + oy, 16, 3, pCol);
+      rect(ctx, 20, 13 + oy, 5, 7, aCol);
+      rect(ctx, 23, 15 + oy, 3, 3, '#FFFFFF');
+    });
+  } else if (arch === 'BoomerangArc') {
+    outlineBox(ctx, 7, 7, 18, 6, pCol, '#FFFFFF', pCol);
+    outlineBox(ctx, 19, 7, 6, 18, aCol, '#FFFFFF', aCol);
+    rect(ctx, 10, 20, 6, 5, pCol);
+  } else if (arch === 'OrbitRing') {
+    outlineBox(ctx, 12, 12, 8, 8, '#FFFFFF', '#FFFFFF', aCol);
+    outlineBox(ctx, 13, 4, 6, 6, pCol, '#FFFFFF', pCol);
+    outlineBox(ctx, 13, 22, 6, 6, pCol, '#FFFFFF', pCol);
+    outlineBox(ctx, 4, 13, 6, 6, aCol, '#FFFFFF', aCol);
+    outlineBox(ctx, 22, 13, 6, 6, aCol, '#FFFFFF', aCol);
+  } else if (arch === 'SkyStrike') {
+    rect(ctx, 12, 4, 8, 18, pCol);
+    rect(ctx, 14, 4, 4, 18, '#FFFFFF');
+    outlineBox(ctx, 7, 20, 18, 7, aCol, '#FFFFFF', pCol);
+  } else if (arch === 'PulseNova') {
+    outlineBox(ctx, 5, 5, 22, 22, pCol, aCol, '#111111');
+    outlineBox(ctx, 9, 9, 14, 14, aCol, '#FFFFFF', pCol);
+    rect(ctx, 13, 13, 6, 6, '#FFFFFF');
+  } else if (arch === 'GroundZone') {
+    outlineBox(ctx, 5, 14, 22, 12, pCol, aCol, '#111111');
+    rect(ctx, 9, 17, 5, 4, aCol);
+    rect(ctx, 17, 19, 6, 4, '#FFFFFF');
+    rect(ctx, 13, 9, 3, 4, aCol); rect(ctx, 19, 7, 3, 5, pCol);
+  } else if (arch === 'ChainArc') {
+    rect(ctx, 6, 6, 6, 6, aCol);
+    rect(ctx, 12, 10, 8, 3, pCol);
+    rect(ctx, 13, 13, 6, 6, '#FFFFFF');
+    rect(ctx, 19, 18, 5, 3, pCol);
+    rect(ctx, 20, 20, 6, 6, aCol);
+  } else if (arch === 'TurretTotem') {
+    outlineBox(ctx, 10, 15, 12, 12, pCol, '#FFFFFF', '#111111');
+    outlineBox(ctx, 8, 7, 16, 10, aCol, '#FFFFFF', pCol);
+    rect(ctx, 14, 9, 4, 4, '#FFFFFF');
+  } else if (arch === 'CompanionSummon') {
+    outlineBox(ctx, 9, 6, 14, 12, pCol, '#FFFFFF', '#111111');
+    rect(ctx, 12, 11, 3, 2, aCol); rect(ctx, 17, 11, 3, 2, aCol);
+    outlineBox(ctx, 8, 18, 16, 9, aCol, '#FFFFFF', pCol);
+  } else if (arch === 'BeamSweep') {
+    rect(ctx, 4, 11, 24, 10, pCol);
+    rect(ctx, 4, 13, 24, 6, aCol);
+    rect(ctx, 4, 15, 24, 2, '#FFFFFF');
+    outlineBox(ctx, 4, 9, 7, 14, aCol, '#FFFFFF', pCol);
+  } else if (arch === 'ReactiveProc') {
+    outlineBox(ctx, 9, 7, 14, 18, pCol, aCol, '#111111');
+    rect(ctx, 5, 12, 4, 3, '#FFFFFF'); rect(ctx, 23, 12, 4, 3, '#FFFFFF');
+    rect(ctx, 14, 4, 4, 4, aCol); rect(ctx, 14, 24, 4, 4, aCol);
+  } else {
+    outlineBox(ctx, 7, 7, 18, 18, pCol, '#FFFFFF', '#111111');
+    rect(ctx, 13, 9, 6, 14, aCol);
+    rect(ctx, 9, 13, 14, 6, aCol);
+    rect(ctx, 14, 14, 4, 4, '#FFFFFF');
+  }
+  return c;
+}
+
 export const SPRITES = {
   emerald: buildEmerald(),
   ore: buildOre(),
@@ -956,12 +1223,32 @@ export const SPRITES = {
     birch: buildTree('birch'),
     frost: buildTree('frost'),
     nether: buildTree('nether'),
+    desert: buildTree('desert'),
+    mushroom: buildTree('mushroom'),
+    jungle: buildTree('jungle'),
+    ocean: buildTree('ocean'),
+    mansion: buildTree('mansion'),
+    amethyst: buildTree('amethyst'),
+    basalt: buildTree('basalt'),
+    deepdark: buildTree('deepdark'),
+    bastion: buildTree('bastion'),
+    end_citadel: buildTree('end_citadel'),
   },
   tiles: {
     meadow: [0, 1, 2, 3].map((v) => buildBiomeTile(v, 'meadow')),
     birch: [0, 1, 2, 3].map((v) => buildBiomeTile(v, 'birch')),
     frost: [0, 1, 2, 3].map((v) => buildBiomeTile(v, 'frost')),
     nether: [0, 1, 2, 3].map((v) => buildBiomeTile(v, 'nether')),
+    desert: [0, 1, 2, 3].map((v) => buildBiomeTile(v, 'desert')),
+    mushroom: [0, 1, 2, 3].map((v) => buildBiomeTile(v, 'mushroom')),
+    jungle: [0, 1, 2, 3].map((v) => buildBiomeTile(v, 'jungle')),
+    ocean: [0, 1, 2, 3].map((v) => buildBiomeTile(v, 'ocean')),
+    mansion: [0, 1, 2, 3].map((v) => buildBiomeTile(v, 'mansion')),
+    amethyst: [0, 1, 2, 3].map((v) => buildBiomeTile(v, 'amethyst')),
+    basalt: [0, 1, 2, 3].map((v) => buildBiomeTile(v, 'basalt')),
+    deepdark: [0, 1, 2, 3].map((v) => buildBiomeTile(v, 'deepdark')),
+    bastion: [0, 1, 2, 3].map((v) => buildBiomeTile(v, 'bastion')),
+    end_citadel: [0, 1, 2, 3].map((v) => buildBiomeTile(v, 'end_citadel')),
   },
   mobs: {
     slime: buildSlime(),
@@ -981,6 +1268,29 @@ export const SPRITES = {
     snow_golem: buildGolem(true),
     ice_lord: makeCrowned(buildBlaze(true)),
     nether_lord: makeCrowned(buildBlaze(false)),
+    husk: buildTintedHumanoid('#D6B67C', '#9E7B42', '#3B2B13'),
+    pharaoh: makeCrowned(buildTintedHumanoid('#FACC15', '#B45309', '#0EA5E9')),
+    spore_slime: buildSlime('#A855F7', '#F0ABFC', '#581C87'),
+    mushroom_cow: buildMushroomMob(false),
+    mushroom_titan: makeCrowned(buildMushroomMob(true)),
+    jungle_spider: buildTintedSpider('#166534', '#84CC16'),
+    jungle_idol: makeCrowned(buildTintedGolem('#22C55E', '#14532D', '#FACC15')),
+    drowned: buildTintedHumanoid('#0D9488', '#164E63', '#67E8F9'),
+    guardian: buildGuardian(false),
+    elder_guardian: makeCrowned(buildGuardian(true)),
+    vindicator: buildTintedHumanoid('#94A3B8', '#334155', '#38BDF8'),
+    evoker: buildTintedHumanoid('#475569', '#1E1B4B', '#FACC15'),
+    arch_evoker: makeCrowned(buildTintedHumanoid('#6D28D9', '#2E1065', '#FDE047')),
+    crystal_slime: buildSlime('#E879F9', '#FFFFFF', '#7E22CE'),
+    amethyst_golem: makeCrowned(buildTintedGolem('#C084FC', '#6B21A8', '#FDF4FF')),
+    magma_cube: buildSlime('#EA580C', '#FDE047', '#7C2D12'),
+    magma_lord: makeCrowned(buildTintedGolem('#F97316', '#9A3412', '#FEF08A')),
+    sculk_crawler: buildTintedSpider('#0F2A30', '#2DD4BF'),
+    warden: makeCrowned(buildWarden()),
+    wither_skeleton: buildWitherSkeleton(),
+    piglin_king: makeCrowned(buildPiglin()),
+    shulker: buildShulker(),
+    ender_dragon: makeCrowned(buildEnderDragon()),
   },
 };
 
@@ -1000,8 +1310,12 @@ export function getItemSprite(slot, tier = 0) {
 export function getIconUrl(name) {
   const key = `url_${name}`;
   if (iconCache.has(key)) return iconCache.get(key);
-  const canvas = SPRITES[name] || SPRITES.emerald;
-  const url = canvas.toDataURL('image/png');
+  let canvas = SPRITES[name];
+  if (!canvas && typeof name === 'string' && name.startsWith('skill_')) {
+    canvas = buildSkillIcon(name.slice(6));
+    SPRITES[name] = canvas;
+  }
+  const url = (canvas || SPRITES.emerald).toDataURL('image/png');
   iconCache.set(key, url);
   return url;
 }

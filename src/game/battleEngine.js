@@ -1,6 +1,6 @@
 import { SPRITES, getHeroSprite } from '../assets/sprites.js';
 import { sound } from '../assets/audio.js';
-import { DIFFICULTIES, EVOLUTIONS, PERKS, RARITIES, formatTime } from '../state/config.js';
+import { DIFFICULTIES, EVOLUTIONS, PERKS, RARITIES, formatTime, getStageIndex, getStagePerks } from '../state/config.js';
 
 const ARENA_HALF = 800;
 
@@ -83,9 +83,17 @@ export class BattleEngine {
 
     this.enemies = [];
     this.allies = [];
+    this.boomerangs = [];
+    this.turrets = [];
+    this.beams = [];
+    this.chains = [];
     this.comets = [];
     this.thrownTnts = [];
     this.friendlyHazards = [];
+    this.skillCds = {};
+    this.orbitHitCds = {};
+    this.regenAcc = 0;
+    this.totemUsed = false;
     this.drops = [];
     this.events = [];
     this.hazards = [];
@@ -344,6 +352,13 @@ export class BattleEngine {
     }
   }
 
+  devGrantStagePerks() {
+    let list = getStagePerks(this.stage.id);
+    if (!list.length) list = PERKS.slice(0, 5);
+    for (const p of list) this.devGivePerk(p.id);
+    this.showBanner(`DEV: +1 к ${list.length} способн. карты!`, 2.2);
+  }
+
   triggerDash() {
     if (this.paused || !this.running || this.dashCd > 0) return;
     let dx = this.hero.facingX;
@@ -354,10 +369,12 @@ export class BattleEngine {
     this.hero.dashVx = dx * 560;
     this.hero.dashVy = dy * 560;
     this.hero.invuln = Math.max(this.hero.invuln, 0.5);
-    this.dashCd = this.dashMaxCd;
+    const agiMult = Math.max(0.45, 1 - (this.perks.wild_agility || 0) * 0.10);
+    this.dashCd = this.dashMaxCd * agiMult;
     this.runStats.dashesUsed += 1;
     this.shake = Math.max(this.shake, 4);
     sound.dash();
+    this.fireCactusThorns();
     this.spawnFloater(this.hero.x, this.hero.y - 26, 'РЫВОК!', '#5CEEFF', true);
   }
 
@@ -374,6 +391,11 @@ export class BattleEngine {
       if (perkId === 'shield') {
         this.shieldCharges = next >= 6 ? 2 : 1;
         this.shieldRegenCd = 0;
+      }
+      if (perkId === 'regen_spores') {
+        this.bonusMaxHp += 20;
+        this.hero.maxHp += 20;
+        this.hero.hp = Math.min(this.hero.maxHp, this.hero.hp + 20);
       }
       if (next === 6 && EVOLUTIONS[perkId]) {
         sound.evolution();
@@ -396,14 +418,25 @@ export class BattleEngine {
       }
     }
 
-    // 2. Pool filtered strictly by hero's current in-run level!
+    // 2. Pool filtered by current stage's 5 signature abilities OR level!
+    const curStageIdx = getStageIndex(this.stage.id);
     const eligible = PERKS.filter((p) => {
       if (used.has(p.id)) return false;
-      if ((p.minLevel || 1) > this.level) return false;
       const cur = this.perks[p.id] || 0;
-      if (EVOLUTIONS[p.id]) return cur < 5;
-      return cur < p.maxLv;
+      if (EVOLUTIONS[p.id] ? cur >= 5 : cur >= p.maxLv) return false;
+      if (p.stageId === this.stage.id) return true;
+      if (!p.stageId) return (p.minLevel || 1) <= this.level;
+      return getStageIndex(p.stageId) <= curStageIdx || (p.minLevel || 1) <= this.level;
     });
+
+    // 2b. Guarantee at least 1 signature ability of the current stage!
+    const stageSig = eligible.filter((p) => p.stageId === this.stage.id);
+    if (stageSig.length > 0 && choices.length < 3) {
+      const pick = stageSig[Math.floor(Math.random() * stageSig.length)];
+      const cur = this.perks[pick.id] || 0;
+      choices.push({ ...pick, curLv: cur, nextLv: cur + 1, isEvo: false, isNewTier: cur === 0 });
+      used.add(pick.id);
+    }
 
     // 3. On unlock milestones (Lv 3 or Lv 5), guarantee at least 1 newly unlocked ability!
     const freshlyUnlocked = eligible.filter((p) => (p.minLevel || 1) === this.level);
@@ -592,7 +625,7 @@ export class BattleEngine {
         if (len > 0) { mx /= len; my /= len; }
       }
 
-      const speed = this.stats.moveSpeed * (1 + hasteLv * 0.16) * furyBoost * slowMult;
+      const speed = this.stats.moveSpeed * (1 + hasteLv * 0.16 + (this.perks.wild_agility || 0) * 0.08) * furyBoost * slowMult;
       this.hero.x += mx * speed * dt;
       this.hero.y += my * speed * dt;
 
@@ -689,7 +722,7 @@ export class BattleEngine {
       const r = 250;
       const x = Math.max(-ARENA_HALF + 32, Math.min(ARENA_HALF - 32, this.hero.x + Math.cos(a) * r));
       const y = Math.max(-ARENA_HALF + 32, Math.min(ARENA_HALF - 32, this.hero.y + Math.sin(a) * r));
-      const mobType = this.stage.biome === 'nether' ? 'piglin' : this.stage.biome === 'frost' ? 'frost_skeleton' : 'spider';
+      const mobType = this.pickMobType();
       this.spawnMob(progress, { type: mobType, x, y, hpBonus: 0.85 });
     }
   }
@@ -703,7 +736,8 @@ export class BattleEngine {
       { id: 'frost', label: '❄️ МОРОЗНЫЙ', color: '#7DD3FC', speedMult: 1.0, hpMult: 2.6 },
     ];
     const affix = affixes[Math.floor(Math.random() * affixes.length)];
-    const type = this.stage.biome === 'nether' ? 'piglin' : 'shield_zombie';
+    const lastSeg = this.stage.pool[this.stage.pool.length - 1];
+    const type = lastSeg.mobs[0] || 'shield_zombie';
     const e = this.spawnMob(progress, { type, eliteAffix: affix, hpBonus: affix.hpMult, sizeMult: 1.45 });
     if (e) {
       sound.elite();
@@ -795,6 +829,19 @@ export class BattleEngine {
       piglin: { hp: 66, dmg: 14, speed: 74, xp: 9, em: 2, size: 37 },
       blaze: { hp: 56, dmg: 13, speed: 66, xp: 11, em: 2, size: 36, ranged: true, shootCd: 1.9 },
       snow_golem: { hp: 84, dmg: 15, speed: 58, xp: 12, em: 3, size: 42 },
+      husk: { hp: 70, dmg: 14, speed: 62, xp: 10, em: 2, size: 37 },
+      spore_slime: { hp: 62, dmg: 13, speed: 66, xp: 10, em: 2, size: 34 },
+      mushroom_cow: { hp: 76, dmg: 13, speed: 58, xp: 11, em: 2, size: 38 },
+      jungle_spider: { hp: 58, dmg: 15, speed: 102, xp: 11, em: 2, size: 36 },
+      drowned: { hp: 74, dmg: 14, speed: 68, xp: 12, em: 2, size: 37, ranged: true, shootCd: 2.3 },
+      guardian: { hp: 82, dmg: 16, speed: 62, xp: 13, em: 3, size: 38, ranged: true, shootCd: 2.0 },
+      vindicator: { hp: 86, dmg: 18, speed: 86, xp: 14, em: 3, size: 38 },
+      evoker: { hp: 74, dmg: 17, speed: 56, xp: 15, em: 3, size: 38, ranged: true, shootCd: 2.1 },
+      crystal_slime: { hp: 78, dmg: 15, speed: 70, xp: 14, em: 3, size: 36 },
+      magma_cube: { hp: 88, dmg: 17, speed: 68, xp: 15, em: 3, size: 38 },
+      sculk_crawler: { hp: 80, dmg: 18, speed: 94, xp: 16, em: 3, size: 38 },
+      wither_skeleton: { hp: 96, dmg: 20, speed: 76, xp: 17, em: 3, size: 40 },
+      shulker: { hp: 92, dmg: 19, speed: 44, xp: 18, em: 4, size: 38, kbResist: 0.2, ranged: true, shootCd: 2.0 },
     };
     const d = defs[type] || defs.slime;
     const affix = override && override.eliteAffix ? override.eliteAffix : null;
@@ -823,6 +870,10 @@ export class BattleEngine {
       hitFlash: 0,
       stunTimer: 0,
       freezeTimer: 0,
+      slowTimer: 0,
+      burnTimer: 0,
+      poisonTimer: 0,
+      dotTickCd: 0,
       knockX: 0, knockY: 0,
       dead: false,
       bossKind: null,
@@ -851,6 +902,10 @@ export class BattleEngine {
       hitFlash: 0,
       stunTimer: 0,
       freezeTimer: 0,
+      slowTimer: 0,
+      burnTimer: 0,
+      poisonTimer: 0,
+      dotTickCd: 0,
       knockX: 0, knockY: 0,
       dead: false,
       bossKind,
@@ -975,20 +1030,31 @@ export class BattleEngine {
 
   rollHeroDamage(mult = 1) {
     const vampLv = this.perks.vampirism || 0;
-    const isCrit = Math.random() * 100 < (this.stats.crit + vampLv * 6);
-    const base = this.stats.dmg * mult * (isCrit ? this.stats.critMult : 1);
+    const echoLv = this.perks.crystal_echo || 0;
+    const midasLv = this.perks.midas_touch || 0;
+    const basaltLv = this.perks.basalt_armor || 0;
+    const isCrit = Math.random() * 100 < (this.stats.crit + vampLv * 6 + echoLv * 5);
+    let bonus = 1;
+    if (midasLv > 0) bonus += Math.min(0.6, Math.floor(this.combo / 10) * 0.01 * midasLv);
+    if (basaltLv > 0 && this.hero.maxHp > 0) bonus += (1 - this.hero.hp / this.hero.maxHp) * 0.12 * basaltLv;
+    const critMult = this.stats.critMult + echoLv * 0.15;
+    const base = this.stats.dmg * mult * bonus * (isCrit ? critMult : 1);
     return { dmg: Math.max(1, Math.round(base)), isCrit };
   }
 
   damageEnemy(e, dmg, isCrit, kx = 0, ky = 0) {
     if (e.dead) return;
+    const soulLv = this.perks.soul_harvest || 0;
+    if (soulLv > 0 && e.hp / Math.max(1, e.maxHp) < 0.30) {
+      dmg = Math.round(dmg * (e.bossKind ? 1.15 : 1.35));
+    }
     e.hp -= dmg;
     e.hitFlash = 0.09;
     e.knockX += kx * (e.kbResist || 1);
     e.knockY += ky * (e.kbResist || 1);
     this.spawnFloater(e.x + (Math.random() - 0.5) * 16, e.y - e.size * 0.45, String(dmg), isCrit ? '#FFE14D' : '#FFFFFF', isCrit);
 
-    const totalLifesteal = this.stats.lifesteal + (this.perks.vampirism || 0) * 4;
+    const totalLifesteal = this.stats.lifesteal + (this.perks.vampirism || 0) * 4 + soulLv * 3;
     if (totalLifesteal > 0 && this.hero.hp < this.hero.maxHp) {
       this.hero.hp = Math.min(this.hero.maxHp, this.hero.hp + Math.max(1, Math.round(dmg * (totalLifesteal / 100))));
     }
@@ -1020,7 +1086,8 @@ export class BattleEngine {
     this.maxComboRun = Math.max(this.maxComboRun, this.combo);
     this.comboTimer = 2.6;
     if (this.furyTimer <= 0) {
-      this.fury = Math.min(100, this.fury + (e.bossKind ? 28 : e.eliteAffix ? 16 : 3.2));
+      const soulFury = 1 + (this.perks.soul_harvest || 0) * 0.25;
+      this.fury = Math.min(100, this.fury + (e.bossKind ? 28 : e.eliteAffix ? 16 : 3.2) * soulFury);
       if (this.fury >= 100) {
         this.furyTimer = 5.5;
         sound.fury();
@@ -1036,7 +1103,7 @@ export class BattleEngine {
 
     this.drops.push({ kind: 'xp', x: e.x, y: e.y, val: e.xp, life: 32 });
 
-    const emMult = this.stats.emeraldMult * (this.furyTimer > 0 ? 1.5 : 1);
+    const emMult = this.stats.emeraldMult * (this.furyTimer > 0 ? 1.5 : 1) * (1 + (this.perks.midas_touch || 0) * 0.15);
     if (e.bossKind || e.eliteAffix || Math.random() < 0.36) {
       this.drops.push({
         kind: 'emerald',
@@ -1072,7 +1139,8 @@ export class BattleEngine {
       const cid = e.caseDrop || 'iron';
       this.loot.droppedCases[cid] = (this.loot.droppedCases[cid] || 0) + 1;
       if (this.diff.id === 'heroic' && Math.random() < 0.4) {
-        const bonusCid = this.stage.id === 'nether' ? 'mythic' : this.stage.id === 'frost' ? 'diamond' : 'iron';
+        const idx = getStageIndex(this.stage.id);
+        const bonusCid = idx >= 6 ? 'mythic' : idx >= 2 ? 'diamond' : 'iron';
         this.loot.droppedCases[bonusCid] = (this.loot.droppedCases[bonusCid] || 0) + 1;
       }
       sound.victory();
@@ -1297,6 +1365,7 @@ export class BattleEngine {
         for (const e of this.enemies) {
           if (!e.dead && Math.hypot(e.x - fh.x, e.y - fh.y) <= fh.radius) {
             this.damageEnemy(e, Math.max(1, Math.round(this.stats.dmg * fh.dmgMult)), false);
+            if (fh.status) this.applyStatus(e, fh.status, fh.x, fh.y);
           }
         }
         fh.tickCd = 0.5;
@@ -1425,6 +1494,289 @@ export class BattleEngine {
         this.thrownTnts.splice(i, 1);
       }
     }
+
+    this.updateDynamicAbilities(dt);
+  }
+
+  applyStatus(e, status, fx, fy) {
+    if (e.dead || !status || status === 'None') return;
+    if (status === 'Slow') e.slowTimer = Math.max(e.slowTimer || 0, 2.2);
+    else if (status === 'Freeze') e.freezeTimer = Math.max(e.freezeTimer || 0, 1.5);
+    else if (status === 'Stun') e.stunTimer = Math.max(e.stunTimer || 0, e.bossKind ? 0.35 : 0.75);
+    else if (status === 'Burn') e.burnTimer = Math.max(e.burnTimer || 0, 3.0);
+    else if (status === 'Poison') e.poisonTimer = Math.max(e.poisonTimer || 0, 3.6);
+    else if (status === 'Push') {
+      const dx = e.x - fx; const dy = e.y - fy; const d = Math.hypot(dx, dy) || 1;
+      e.knockX += (dx / d) * 210 * (e.kbResist || 1);
+      e.knockY += (dy / d) * 210 * (e.kbResist || 1);
+    } else if (status === 'Pull') {
+      const dx = fx - e.x; const dy = fy - e.y; const d = Math.hypot(dx, dy) || 1;
+      const pull = Math.min(d, 42) * Math.max(0.25, e.kbResist || 1);
+      e.x += (dx / d) * pull; e.y += (dy / d) * pull;
+    }
+  }
+
+  fireCactusThorns() {
+    const lv = this.perks.cactus_thorns || 0;
+    if (lv <= 0) return;
+    const cnt = 8 + lv * 2;
+    for (let i = 0; i < cnt; i++) {
+      const a = (i * Math.PI * 2) / cnt;
+      this.projectiles.push({
+        x: this.hero.x, y: this.hero.y, vx: Math.cos(a) * 340, vy: Math.sin(a) * 340,
+        angle: a, dmgMult: 0.95 + (lv - 1) * 0.24, life: 0.75, pierce: 1, color: '#4ADE80', status: 'Push',
+      });
+    }
+    sound.bow();
+  }
+
+  updateDynamicAbilities(dt) {
+    const cdrMult = Math.max(0.45, 1 - (this.perks.crystal_echo || 0) * 0.08);
+    const furyRate = this.furyTimer > 0 ? 1.35 : 1;
+
+    // Regen spores passive
+    const regLv = this.perks.regen_spores || 0;
+    if (regLv > 0 && this.hero.hp > 0 && this.hero.hp < this.hero.maxHp) {
+      this.regenAcc += dt;
+      if (this.regenAcc >= 1.0) {
+        this.regenAcc -= 1.0;
+        const heal = this.hero.maxHp * (0.015 + regLv * 0.006);
+        this.hero.hp = Math.min(this.hero.maxHp, this.hero.hp + heal);
+        this.spawnFloater(this.hero.x, this.hero.y - 24, `+${Math.ceil(heal)}`, '#4ADE80', false);
+      }
+    }
+
+    for (const k of Object.keys(this.orbitHitCds)) {
+      this.orbitHitCds[k] -= dt;
+      if (this.orbitHitCds[k] <= 0) delete this.orbitHitCds[k];
+    }
+
+    for (const [id, lv] of Object.entries(this.perks)) {
+      if (lv <= 0) continue;
+      const perk = PERKS.find((p) => p.id === id);
+      const spec = perk && perk.spec;
+      if (!spec || spec.archetype === 'ReactiveProc' || spec.archetype === 'TacticalPassive') continue;
+
+      const dmgMult = spec.baseDmg + (lv - 1) * spec.dmgStep;
+      const cnt = spec.baseCount + (spec.countPer2Lv > 0 ? Math.floor((lv - 1) / 2) * spec.countPer2Lv : 0);
+
+      if (spec.archetype === 'OrbitRing') {
+        const rad = spec.range + lv * 4;
+        const baseAng = this.t * 3.1 + id.length * 0.7;
+        for (let i = 0; i < cnt; i++) {
+          const a = baseAng + (i * Math.PI * 2) / cnt;
+          const ox = this.hero.x + Math.cos(a) * rad;
+          const oy = this.hero.y + Math.sin(a) * rad;
+          if (lv >= 3 || id === 'crystal_orbs') {
+            this.enemyProjectiles = this.enemyProjectiles.filter((ep) => Math.hypot(ep.x - ox, ep.y - oy) >= 22);
+          }
+          for (const e of this.enemies) {
+            if (e.dead || Math.hypot(e.x - ox, e.y - oy) > e.size * 0.5 + 16) continue;
+            const key = `${id}_${e.phase.toFixed(4)}`;
+            if (this.orbitHitCds[key]) continue;
+            const { dmg, isCrit } = this.rollHeroDamage(dmgMult);
+            this.damageEnemy(e, dmg, isCrit, Math.cos(a) * 65, Math.sin(a) * 65);
+            this.applyStatus(e, spec.status, this.hero.x, this.hero.y);
+            this.orbitHitCds[key] = 0.36;
+          }
+        }
+        continue;
+      }
+
+      let cd = (this.skillCds[id] !== undefined ? this.skillCds[id] : 0.25) - dt * furyRate;
+      if (cd > 0) { this.skillCds[id] = cd; continue; }
+      this.skillCds[id] = Math.max(0.32, (spec.baseCd - (lv - 1) * spec.cdStep) * cdrMult);
+
+      if (spec.archetype === 'ProjectileVolley') {
+        const tar = this.findNearestEnemy(spec.range);
+        if (!tar) { this.skillCds[id] = 0.15; continue; }
+        const baseAng = Math.atan2(tar.y - this.hero.y, tar.x - this.hero.x);
+        for (let i = 0; i < cnt; i++) {
+          const a = baseAng + (i - (cnt - 1) / 2) * 0.16;
+          this.projectiles.push({
+            x: this.hero.x, y: this.hero.y, vx: Math.cos(a) * 430, vy: Math.sin(a) * 430,
+            angle: a, dmgMult, life: 1.45, pierce: spec.pierce, color: spec.primary,
+            big: spec.pierce >= 3, homing: id === 'shulker_bolts', status: spec.status,
+          });
+        }
+        sound.bow();
+      } else if (spec.archetype === 'BoomerangArc') {
+        const tar = this.findNearestEnemy(spec.range + 120);
+        const baseAng = tar ? Math.atan2(tar.y - this.hero.y, tar.x - this.hero.x) : Math.atan2(this.hero.facingY, this.hero.facingX);
+        for (let i = 0; i < cnt; i++) {
+          const a = baseAng + (i - (cnt - 1) / 2) * 0.36;
+          this.boomerangs.push({
+            x: this.hero.x, y: this.hero.y, dx: Math.cos(a), dy: Math.sin(a), speed: 370,
+            timer: 0.58, returning: false, dmgMult, color: spec.primary, accent: spec.accent,
+            status: spec.status, hits: new Set(),
+          });
+        }
+        sound.swing();
+      } else if (spec.archetype === 'SkyStrike') {
+        const alive = this.enemies.filter((e) => !e.dead);
+        if (!alive.length) { this.skillCds[id] = 0.2; continue; }
+        const hits = Math.min(cnt, alive.length);
+        for (let i = 0; i < hits; i++) {
+          const tgt = alive[Math.floor(Math.random() * alive.length)];
+          this.lightnings.push({ x: tgt.x, y: tgt.y, life: 0.32, color: spec.primary });
+          this.fireRings.push({ x: tgt.x, y: tgt.y, radius: spec.range, life: 0.34, maxLife: 0.34, color: spec.accent });
+          for (const e of this.enemies) {
+            if (!e.dead && Math.hypot(e.x - tgt.x, e.y - tgt.y) <= spec.range + e.size * 0.4) {
+              const { dmg, isCrit } = this.rollHeroDamage(dmgMult);
+              this.damageEnemy(e, dmg, isCrit);
+              this.applyStatus(e, spec.status, tgt.x, tgt.y);
+            }
+          }
+          if (id === 'gold_anvil') {
+            this.drops.push({ kind: 'emerald', x: tgt.x, y: tgt.y, val: Math.max(2, Math.round(4 * this.stage.rewardScale)), life: 32 });
+          }
+        }
+        sound.boom();
+      } else if (spec.archetype === 'PulseNova') {
+        const rad = spec.range + lv * 10;
+        this.fireRings.push({ x: this.hero.x, y: this.hero.y, radius: rad, life: 0.40, maxLife: 0.40, color: spec.primary });
+        for (const e of this.enemies) {
+          if (!e.dead && Math.hypot(e.x - this.hero.x, e.y - this.hero.y) <= rad + e.size * 0.4) {
+            const { dmg, isCrit } = this.rollHeroDamage(dmgMult);
+            this.damageEnemy(e, dmg, isCrit);
+            this.applyStatus(e, spec.status, this.hero.x, this.hero.y);
+          }
+        }
+        sound.freeze();
+      } else if (spec.archetype === 'GroundZone') {
+        const tar = this.findNearestEnemy(320);
+        const px = tar ? tar.x : this.hero.x + this.hero.facingX * 80;
+        const py = tar ? tar.y : this.hero.y + this.hero.facingY * 80;
+        this.friendlyHazards.push({
+          x: px, y: py, radius: spec.range + lv * 6, life: 3.8 + lv * 0.35, tickCd: 0.1,
+          dmgMult, color: spec.primary, accent: spec.accent, status: spec.status,
+        });
+        this.fireRings.push({ x: px, y: py, radius: spec.range, life: 0.3, maxLife: 0.3, color: spec.accent });
+      } else if (spec.archetype === 'ChainArc') {
+        let cur = this.findNearestEnemy(spec.range + 80);
+        if (!cur) { this.skillCds[id] = 0.2; continue; }
+        const pts = [{ x: this.hero.x, y: this.hero.y }];
+        const visited = new Set();
+        for (let j = 0; j < cnt + 1 && cur; j++) {
+          visited.add(cur);
+          pts.push({ x: cur.x, y: cur.y });
+          const { dmg, isCrit } = this.rollHeroDamage(dmgMult);
+          this.damageEnemy(cur, dmg, isCrit);
+          this.applyStatus(cur, spec.status, this.hero.x, this.hero.y);
+          let next = null; let bd = spec.range;
+          for (const e of this.enemies) {
+            if (e.dead || visited.has(e)) continue;
+            const d = Math.hypot(e.x - cur.x, e.y - cur.y);
+            if (d < bd) { bd = d; next = e; }
+          }
+          cur = next;
+        }
+        this.chains.push({ points: pts, life: 0.26, maxLife: 0.26, color: spec.primary });
+        sound.crit();
+      } else if (spec.archetype === 'TurretTotem') {
+        const maxTurrets = 1 + Math.floor(lv / 3);
+        if (this.turrets.filter((t) => t.skillId === id).length >= maxTurrets) continue;
+        const a = Math.random() * Math.PI * 2;
+        this.turrets.push({
+          x: this.hero.x + Math.cos(a) * 46, y: this.hero.y + Math.sin(a) * 46,
+          life: 13 + lv * 1.2, maxLife: 13 + lv * 1.2, fireCd: 0.4,
+          range: spec.range, dmgMult, color: spec.primary, accent: spec.accent,
+          status: spec.status, skillId: id,
+        });
+        sound.summon();
+      } else if (spec.archetype === 'CompanionSummon') {
+        const maxAl = Math.min(6, cnt + 1);
+        if (this.allies.length >= maxAl + 3) continue;
+        const a = Math.random() * Math.PI * 2;
+        this.allies.push({
+          x: this.hero.x + Math.cos(a) * 36, y: this.hero.y + Math.sin(a) * 36,
+          life: 15 + lv * 1.5, maxLife: 15 + lv * 1.5, atkCd: 0.25,
+          dmgMult, elite: lv >= 4, tint: spec.primary,
+        });
+        sound.summon();
+      } else if (spec.archetype === 'BeamSweep') {
+        const tar = this.findNearestEnemy(spec.range);
+        const ang = tar ? Math.atan2(tar.y - this.hero.y, tar.x - this.hero.x) : Math.atan2(this.hero.facingY, this.hero.facingX);
+        const sx = this.hero.x; const sy = this.hero.y;
+        const ex = sx + Math.cos(ang) * spec.range; const ey = sy + Math.sin(ang) * spec.range;
+        const width = 28 + lv * 4;
+        this.beams.push({ sx, sy, ex, ey, life: 0.28, maxLife: 0.28, width, color: spec.primary, accent: spec.accent });
+        const abx = ex - sx; const aby = ey - sy; const lenSq = Math.max(1, abx * abx + aby * aby);
+        for (const e of this.enemies) {
+          if (e.dead) continue;
+          const t = Math.max(0, Math.min(1, ((e.x - sx) * abx + (e.y - sy) * aby) / lenSq));
+          const cx = sx + abx * t; const cy = sy + aby * t;
+          if (Math.hypot(e.x - cx, e.y - cy) <= width * 0.5 + e.size * 0.45) {
+            const { dmg, isCrit } = this.rollHeroDamage(dmgMult);
+            this.damageEnemy(e, dmg, isCrit, Math.cos(ang) * 90, Math.sin(ang) * 90);
+            this.applyStatus(e, spec.status, sx, sy);
+          }
+        }
+        sound.crit();
+      }
+    }
+
+    // Update Boomerangs
+    for (let i = this.boomerangs.length - 1; i >= 0; i--) {
+      const bm = this.boomerangs[i];
+      if (!bm.returning) {
+        bm.timer -= dt;
+        bm.x += bm.dx * bm.speed * dt;
+        bm.y += bm.dy * bm.speed * dt;
+        if (bm.timer <= 0) { bm.returning = true; bm.hits.clear(); }
+      } else {
+        const vx = this.hero.x - bm.x; const vy = this.hero.y - bm.y;
+        const dist = Math.hypot(vx, vy) || 1;
+        if (dist < 26) { this.boomerangs.splice(i, 1); continue; }
+        bm.x += (vx / dist) * bm.speed * 1.18 * dt;
+        bm.y += (vy / dist) * bm.speed * 1.18 * dt;
+      }
+      for (const e of this.enemies) {
+        if (e.dead || bm.hits.has(e)) continue;
+        if (Math.hypot(e.x - bm.x, e.y - bm.y) <= e.size * 0.5 + 16) {
+          bm.hits.add(e);
+          const { dmg, isCrit } = this.rollHeroDamage(bm.dmgMult);
+          this.damageEnemy(e, dmg, isCrit, bm.dx * 85, bm.dy * 85);
+          this.applyStatus(e, bm.status, bm.x, bm.y);
+        }
+      }
+    }
+
+    // Update Turrets
+    for (let i = this.turrets.length - 1; i >= 0; i--) {
+      const tr = this.turrets[i];
+      tr.life -= dt;
+      if (tr.life <= 0) { this.turrets.splice(i, 1); continue; }
+      tr.fireCd -= dt;
+      if (tr.fireCd <= 0) {
+        let best = null; let bd = tr.range;
+        for (const e of this.enemies) {
+          if (e.dead) continue;
+          const d = Math.hypot(e.x - tr.x, e.y - tr.y);
+          if (d < bd) { bd = d; best = e; }
+        }
+        if (best) {
+          const a = Math.atan2(best.y - tr.y, best.x - tr.x);
+          this.projectiles.push({
+            x: tr.x, y: tr.y, vx: Math.cos(a) * 390, vy: Math.sin(a) * 390,
+            angle: a, dmgMult: tr.dmgMult, life: 1.2,
+            pierce: tr.skillId === 'echo_turret' || tr.skillId === 'end_crystal' ? 2 : 1,
+            color: tr.accent, status: tr.status,
+          });
+          tr.fireCd = 0.85;
+        } else tr.fireCd = 0.25;
+      }
+    }
+
+    // Decay beams & chains
+    for (let i = this.beams.length - 1; i >= 0; i--) {
+      this.beams[i].life -= dt;
+      if (this.beams[i].life <= 0) this.beams.splice(i, 1);
+    }
+    for (let i = this.chains.length - 1; i >= 0; i--) {
+      this.chains[i].life -= dt;
+      if (this.chains[i].life <= 0) this.chains.splice(i, 1);
+    }
   }
 
   updateEnemies(dt) {
@@ -1433,6 +1785,17 @@ export class BattleEngine {
       if (e.dead) { this.enemies.splice(i, 1); continue; }
       if (e.hitFlash > 0) e.hitFlash -= dt;
       if (e.pickCd > 0) e.pickCd -= dt;
+      if (e.slowTimer > 0) e.slowTimer -= dt;
+      if (e.burnTimer > 0 || e.poisonTimer > 0) {
+        if (e.burnTimer > 0) e.burnTimer -= dt;
+        if (e.poisonTimer > 0) e.poisonTimer -= dt;
+        e.dotTickCd = (e.dotTickCd || 0) - dt;
+        if (e.dotTickCd <= 0) {
+          e.dotTickCd = 0.5;
+          this.damageEnemy(e, Math.max(1, Math.round(this.stats.dmg * 0.28)), false);
+          if (e.dead) { this.enemies.splice(i, 1); continue; }
+        }
+      }
       if (e.stunTimer > 0) { e.stunTimer -= dt; continue; }
       if (e.freezeTimer > 0) { e.freezeTimer -= dt; continue; }
       e.phase += dt * 7;
@@ -1492,8 +1855,9 @@ export class BattleEngine {
       } else {
         const stopDist = (e.ranged || e.witch) ? 175 : 18;
         if (dist > stopDist) {
-          e.x += (dx / dist) * e.speed * dt;
-          e.y += (dy / dist) * e.speed * dt;
+          const sp = e.speed * (e.slowTimer > 0 ? 0.55 : 1);
+          e.x += (dx / dist) * sp * dt;
+          e.y += (dy / dist) * sp * dt;
         }
       }
 
@@ -1505,11 +1869,17 @@ export class BattleEngine {
         if (e.aimTimer >= 0) {
           e.aimTimer -= dt;
           if (e.aimTimer <= 0) {
+            const pCol = e.type === 'frost_skeleton' ? '#38BDF8'
+              : (e.type === 'guardian' || e.type === 'elder_guardian') ? '#22D3EE'
+              : e.type === 'drowned' ? '#2DD4BF'
+              : (e.type === 'evoker' || e.type === 'arch_evoker') ? '#A855F7'
+              : e.type === 'shulker' ? '#E879F9'
+              : e.type === 'blaze' ? '#FF8F00' : '#E2E8F0';
             this.enemyProjectiles.push({
               x: e.x, y: e.y,
               vx: Math.cos(e.aimAng) * 235, vy: Math.sin(e.aimAng) * 235,
               dmg: Math.round(e.dmg * 0.85), life: 2.5,
-              color: e.type === 'blaze' ? '#FF8F00' : e.type === 'frost_skeleton' ? '#38BDF8' : '#E2E8F0',
+              color: pCol,
             });
             e.shootCd = 2.4;
           }
@@ -1571,6 +1941,12 @@ export class BattleEngine {
 
   hurtHero(rawDmg) {
     if (this.hero.invuln > 0 || this.godMode) return;
+    const agilLv = this.perks.wild_agility || 0;
+    if (agilLv > 0 && Math.random() * 100 < agilLv * 5) {
+      this.hero.invuln = 0.25;
+      this.spawnFloater(this.hero.x, this.hero.y - 26, 'УВОРОТ!', '#A3E635', true);
+      return;
+    }
     // Energy Shield intercepts incoming hit!
     if (this.shieldCharges > 0) {
       this.shieldCharges -= 1;
@@ -1589,14 +1965,31 @@ export class BattleEngine {
       return;
     }
 
-    const reduced = Math.max(2, Math.round(rawDmg - this.stats.armor * 0.5));
+    const extraArmor = (this.perks.cactus_thorns || 0) * 3 + (this.perks.totem_ward || 0) * 4 + (this.perks.basalt_armor || 0) * 5;
+    const reduced = Math.max(2, Math.round(rawDmg - (this.stats.armor + extraArmor) * 0.5));
     this.hero.hp -= reduced;
     this.hero.invuln = 0.34;
     this.hero.hitFlash = 0.16;
     this.shake = Math.max(this.shake, 5);
     sound.hurt();
+    this.fireCactusThorns();
     this.spawnFloater(this.hero.x, this.hero.y - 24, `-${reduced}`, '#FF6B6B', true);
     if (this.hero.hp <= 0) {
+      if (!this.totemUsed && (this.perks.totem_ward || 0) > 0) {
+        this.totemUsed = true;
+        this.hero.hp = Math.round(this.hero.maxHp * 0.55);
+        this.hero.invuln = 2.5;
+        this.shake = 9;
+        sound.legendary();
+        this.fireRings.push({ x: this.hero.x, y: this.hero.y, radius: 190, life: 0.5, maxLife: 0.5, color: '#FFD43B' });
+        this.showBanner('✨ ТОТЕМ БЕССМЕРТИЯ СПАС ТЕБЯ!', 2.6);
+        for (const e of this.enemies) {
+          if (!e.dead && Math.hypot(e.x - this.hero.x, e.y - this.hero.y) <= 190) {
+            this.applyStatus(e, 'Push', this.hero.x, this.hero.y);
+          }
+        }
+        return;
+      }
       this.hero.hp = 0;
       this.finishRun(false, false);
     }
@@ -1605,13 +1998,31 @@ export class BattleEngine {
   updateProjectiles(dt) {
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
-      p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt;
+      p.life -= dt;
+      if (p.homing) {
+        let best = null; let bd = 280;
+        for (const e of this.enemies) {
+          if (e.dead) continue;
+          const d = Math.hypot(e.x - p.x, e.y - p.y);
+          if (d < bd) { bd = d; best = e; }
+        }
+        if (best) {
+          const spd = Math.hypot(p.vx, p.vy) || 430;
+          const dx = best.x - p.x; const dy = best.y - p.y; const dl = Math.hypot(dx, dy) || 1;
+          const lerp = Math.min(1, dt * 6);
+          p.vx += ((dx / dl) * spd - p.vx) * lerp;
+          p.vy += ((dy / dl) * spd - p.vy) * lerp;
+          p.angle = Math.atan2(p.vy, p.vx);
+        }
+      }
+      p.x += p.vx * dt; p.y += p.vy * dt;
       if (p.life <= 0) { this.projectiles.splice(i, 1); continue; }
       for (const e of this.enemies) {
         if (e.dead || (p.hitSet && p.hitSet.has(e))) continue;
         if (Math.hypot(e.x - p.x, e.y - p.y) < e.size * 0.48 + (p.big ? 16 : 8)) {
           const { dmg, isCrit } = this.rollHeroDamage(p.dmgMult);
           this.damageEnemy(e, dmg, isCrit, p.vx * 0.12, p.vy * 0.12);
+          if (p.status) this.applyStatus(e, p.status, p.x, p.y);
           if (p.pierce && p.pierce > 0) {
             p.pierce -= 1;
             if (!p.hitSet) p.hitSet = new Set();
@@ -1815,9 +2226,12 @@ export class BattleEngine {
       ctx.strokeStyle = 'rgba(255,255,255,0.28)'; ctx.lineWidth = 2; ctx.stroke();
     }
     for (const fh of this.friendlyHazards) {
-      ctx.fillStyle = 'rgba(255, 115, 25, 0.36)';
+      ctx.fillStyle = fh.color || 'rgba(255, 115, 25, 0.36)';
+      ctx.globalAlpha = fh.color ? 0.36 : 1;
       ctx.beginPath(); ctx.arc(fh.x, fh.y, fh.radius, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = 'rgba(255, 225, 77, 0.65)'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.globalAlpha = 0.72;
+      ctx.strokeStyle = fh.accent || 'rgba(255, 225, 77, 0.65)'; ctx.lineWidth = 2.5; ctx.stroke();
+      ctx.globalAlpha = 1;
     }
 
     // Boss dash charge lanes
@@ -1955,14 +2369,47 @@ export class BattleEngine {
 
     // Summoned Allies
     for (const al of this.allies) {
-      ctx.strokeStyle = al.elite ? '#FFD43B' : '#38BDF8';
+      ctx.strokeStyle = al.elite ? '#FFD43B' : al.tint || '#38BDF8';
       ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(al.x, al.y + 10, 14, 0, Math.PI * 2); ctx.stroke();
       const sz = al.elite ? 40 : 34;
       ctx.drawImage(SPRITES.ally_minion, al.x - sz / 2, al.y - sz / 2, sz, sz);
       // Lifetime bar
       ctx.fillStyle = '#0C4A6E'; ctx.fillRect(al.x - 12, al.y - sz * 0.58, 24, 3);
-      ctx.fillStyle = '#38BDF8'; ctx.fillRect(al.x - 12, al.y - sz * 0.58, 24 * (al.life / al.maxLife), 3);
+      ctx.fillStyle = al.tint || '#38BDF8'; ctx.fillRect(al.x - 12, al.y - sz * 0.58, 24 * (al.life / al.maxLife), 3);
+    }
+
+    // Turrets
+    for (const tr of this.turrets) {
+      ctx.strokeStyle = tr.accent; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(tr.x, tr.y, 18, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = tr.color; ctx.fillRect(tr.x - 11, tr.y - 11, 22, 22);
+      ctx.fillStyle = tr.accent; ctx.fillRect(tr.x - 6, tr.y - 6, 12, 12);
+    }
+
+    // Dynamic OrbitRing orbs
+    for (const [id, lv] of Object.entries(this.perks)) {
+      if (lv <= 0) continue;
+      const perk = PERKS.find((p) => p.id === id);
+      const spec = perk && perk.spec;
+      if (!spec || spec.archetype !== 'OrbitRing') continue;
+      const cnt = spec.baseCount + (spec.countPer2Lv > 0 ? Math.floor((lv - 1) / 2) * spec.countPer2Lv : 0);
+      const rad = spec.range + lv * 4;
+      const baseAng = this.t * 3.1 + id.length * 0.7;
+      for (let i = 0; i < cnt; i++) {
+        const a = baseAng + (i * Math.PI * 2) / cnt;
+        const ox = this.hero.x + Math.cos(a) * rad;
+        const oy = this.hero.y + Math.sin(a) * rad;
+        ctx.fillStyle = spec.primary; ctx.beginPath(); ctx.arc(ox, oy, 11, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = spec.accent; ctx.beginPath(); ctx.arc(ox, oy, 6, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
+    // Boomerangs
+    for (const bm of this.boomerangs) {
+      ctx.strokeStyle = bm.color; ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.arc(bm.x, bm.y, 13, this.t * 14, this.t * 14 + Math.PI * 1.4); ctx.stroke();
+      ctx.fillStyle = bm.accent; ctx.beginPath(); ctx.arc(bm.x, bm.y, 5, 0, Math.PI * 2); ctx.fill();
     }
 
     // Falling Comets & Thrown TNTs
@@ -2031,6 +2478,24 @@ export class BattleEngine {
       ctx.strokeStyle = ln.color || '#FFE44D'; ctx.lineWidth = 6;
       ctx.beginPath(); ctx.moveTo(ln.x - 10, ln.y - 200); ctx.lineTo(ln.x + 12, ln.y - 120);
       ctx.lineTo(ln.x - 8, ln.y - 60); ctx.lineTo(ln.x, ln.y); ctx.stroke();
+    }
+
+    for (const b of this.beams) {
+      const a = Math.max(0, b.life / b.maxLife);
+      ctx.globalAlpha = a * 0.8; ctx.strokeStyle = b.color; ctx.lineWidth = b.width;
+      ctx.beginPath(); ctx.moveTo(b.sx, b.sy); ctx.lineTo(b.ex, b.ey); ctx.stroke();
+      ctx.globalAlpha = a; ctx.strokeStyle = b.accent; ctx.lineWidth = b.width * 0.42;
+      ctx.beginPath(); ctx.moveTo(b.sx, b.sy); ctx.lineTo(b.ex, b.ey); ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+
+    for (const ch of this.chains) {
+      const a = Math.max(0, ch.life / ch.maxLife);
+      ctx.globalAlpha = a; ctx.strokeStyle = ch.color; ctx.lineWidth = 4;
+      ctx.beginPath();
+      ch.points.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+      ctx.stroke();
+      ctx.globalAlpha = 1;
     }
 
     for (const p of this.projectiles) {
