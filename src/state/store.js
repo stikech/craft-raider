@@ -17,7 +17,7 @@ const LEGACY_KEY = 'craftbase_save_v1';
 function createDefaultState() {
   return {
     version: 2,
-    emeralds: 45,
+    emeralds: 60,
     ore: 12,
     tickets: 3,
     freeCases: {
@@ -149,20 +149,20 @@ class GameStore {
     const farm = this.state.buildings.farm;
     const mine = this.state.buildings.mine;
     const keepMult = 1 + (keep - 1) * 0.28;
-    const emPerSec = farm * 0.9 * keepMult;
-    const orePerSec = mine * 0.3 * keepMult;
-    const capSec = 3600 * (2 + keep * 0.5);
+    const emPerSec = farm * 0.22 * keepMult;
+    const orePerSec = mine * 0.08 * keepMult;
+    const capSec = 3600 * (2 + keep * 0.35);
     return {
       emPerSec,
       orePerSec,
-      capEmeralds: Math.max(200, Math.floor(emPerSec * capSec)),
-      capOre: Math.max(80, Math.floor(orePerSec * capSec)),
+      capEmeralds: Math.max(120, Math.floor(emPerSec * capSec)),
+      capOre: Math.max(40, Math.floor(orePerSec * capSec)),
     };
   }
 
   computeOfflineEarnings() {
     const now = Date.now();
-    const elapsedSec = Math.min(4 * 3600, Math.max(0, (now - (this.state.lastSavedAt || now)) / 1000));
+    const elapsedSec = Math.min(3 * 3600, Math.max(0, (now - (this.state.lastSavedAt || now)) / 1000));
     if (elapsedSec < 25) return;
     const { emPerSec, orePerSec, capEmeralds, capOre } = this.getPassiveRates();
     const gainEm = Math.floor(Math.min(capEmeralds - this.state.storedEmeralds, emPerSec * elapsedSec));
@@ -307,15 +307,23 @@ class GameStore {
     return Object.values(this.state.freeCases || {}).reduce((a, b) => a + b, 0);
   }
 
+  isCaseUnlocked(caseDef) {
+    if (!caseDef) return false;
+    if (this.state.buildings.keep < caseDef.unlockBaseLv) return false;
+    if (caseDef.requireStageCleared && !this.state.clearedStages.includes(caseDef.requireStageCleared)) {
+      return false;
+    }
+    return true;
+  }
+
   getEffectiveCaseWeights(caseDef) {
-    const boost = Math.max(0, (this.state.buildings.smithy || 1) - 1) * 3;
+    const boost = Math.max(0, (this.state.buildings.smithy || 1) - 1) * 2;
     const w = [...caseDef.weights];
     if (boost > 0) {
-      // Shift small weight upward into the highest non-zero rarities
       const topIdx = w.reduce((acc, v, idx) => (v > 0 ? idx : acc), 0);
       const lowIdx = w.findIndex((v) => v > 0);
       if (topIdx > lowIdx) {
-        const shift = Math.min(w[lowIdx] * 0.45, boost);
+        const shift = Math.min(w[lowIdx] * 0.35, boost);
         w[lowIdx] -= shift;
         w[topIdx] += shift;
       }
@@ -341,6 +349,7 @@ class GameStore {
       if ((this.state.freeCases[caseId] || 0) <= 0) return null;
       this.state.freeCases[caseId] -= 1;
     } else {
+      if (!this.isCaseUnlocked(caseDef)) return null;
       if (this.state.emeralds < caseDef.price) return null;
       this.state.emeralds -= caseDef.price;
     }
@@ -637,6 +646,9 @@ class GameStore {
 
   devUnlockAllStages() {
     if (this.state.buildings.keep < 4) this.state.buildings.keep = 4;
+    for (const id of ['meadow', 'birch', 'frost']) {
+      if (!this.state.clearedStages.includes(id)) this.state.clearedStages.push(id);
+    }
     this.emit();
   }
 

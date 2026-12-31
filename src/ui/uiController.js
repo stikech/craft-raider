@@ -745,7 +745,7 @@ export class UIController {
 
   renderCasesTab() {
     const s = this.store.state;
-    const smithyBonus = Math.max(0, (s.buildings.smithy || 1) - 1) * 3;
+    const smithyBonus = Math.max(0, (s.buildings.smithy || 1) - 1) * 2;
     document.getElementById('cases-smithy-bonus').textContent = `Кузница: +${smithyBonus}%`;
     document.getElementById('cases-free-total').textContent = `Подарочных: ${this.store.getTotalFreeCases()}`;
 
@@ -755,7 +755,16 @@ export class UIController {
     const list = document.getElementById('cases-list');
     list.innerHTML = '';
     CASES.forEach((c) => {
-      const unlocked = s.buildings.keep >= c.unlockBaseLv;
+      const unlocked = this.store.isCaseUnlocked(c);
+      const reqStage = c.requireStageCleared ? STAGES.find((st) => st.id === c.requireStageCleared) : null;
+      const needBase = s.buildings.keep < c.unlockBaseLv;
+      const needStage = reqStage && !s.clearedStages.includes(reqStage.id);
+      const lockParts = [];
+      if (needBase) lockParts.push(`База Ур. ${c.unlockBaseLv}`);
+      if (needStage) lockParts.push(`победа в «${reqStage.name}»`);
+      const lockText = lockParts.join(' и ');
+      const shortBtnLock = needBase ? `База Ур. ${c.unlockBaseLv}` : reqStage ? `Карта: ${reqStage.short}` : 'Закрыто';
+
       const freeCount = s.freeCases[c.id] || 0;
       const canBuy = unlocked && s.emeralds >= c.price;
       const eff = this.store.getEffectiveCaseWeights(c);
@@ -774,14 +783,14 @@ export class UIController {
           </div>
           <div class="case-meta">
             <strong>${c.name}</strong>
-            ${!unlocked ? `<span style="font-size:11px;font-weight:800;color:#B71C1C">Откроется на Базе Ур. ${c.unlockBaseLv}</span>` : ''}
+            ${!unlocked ? `<span style="font-size:10px;font-weight:800;color:#B71C1C;display:block;margin-top:2px;">Нужна ${lockText}</span>` : ''}
             <div class="case-odds">${oddsHtml}</div>
           </div>
         </div>
         <div class="case-actions">
           ${freeCount > 0 ? `<button class="btn-block btn-emerald btn-free-open" type="button">Открыть бесплатно (×${freeCount})</button>` : ''}
           <button class="btn-block ${canBuy ? 'btn-gold' : 'btn-oak'} btn-buy-open" type="button" ${canBuy ? '' : 'disabled'}>
-            ${unlocked ? `Открыть за ${c.price} 💎` : `База Ур. ${c.unlockBaseLv}`}
+            ${unlocked ? `Открыть за ${c.price} 💎` : shortBtnLock}
           </button>
         </div>
       `;
@@ -908,7 +917,7 @@ export class UIController {
 
     const btnAgain = document.getElementById('btn-case-again');
     const hasFree = (this.store.state.freeCases[this.lastCaseId] || 0) > 0;
-    const canBuy = this.store.state.emeralds >= res.caseDef.price;
+    const canBuy = this.store.isCaseUnlocked(res.caseDef) && this.store.state.emeralds >= res.caseDef.price;
     btnAgain.textContent = hasFree ? `Открыть ещё бесплатно` : `Открыть ещё (${res.caseDef.price} 💎)`;
     btnAgain.disabled = !hasFree && !canBuy;
     btnAgain.classList.remove('hidden');

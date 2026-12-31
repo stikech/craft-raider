@@ -783,18 +783,18 @@ export class BattleEngine {
     const dmgMult = (1 + progress * 0.75) * this.stage.enemyDmgScale * this.diff.dmgMult;
 
     const defs = {
-      slime: { hp: 30, dmg: 8, speed: 62, xp: 5, em: 2, size: 32 },
-      zombie: { hp: 52, dmg: 11, speed: 64, xp: 7, em: 3, size: 36 },
-      shield_zombie: { hp: 105, dmg: 13, speed: 48, xp: 12, em: 5, size: 40, kbResist: 0.2 },
-      skeleton: { hp: 40, dmg: 10, speed: 56, xp: 8, em: 4, size: 36, ranged: true, shootCd: 2.3 },
-      frost_skeleton: { hp: 54, dmg: 12, speed: 58, xp: 9, em: 5, size: 36, ranged: true, shootCd: 2.1 },
-      spider: { hp: 38, dmg: 12, speed: 96, xp: 8, em: 4, size: 36 },
-      creeper: { hp: 46, dmg: 24, speed: 72, xp: 10, em: 5, size: 36, creeper: true, fuse: -1 },
-      enderman: { hp: 64, dmg: 16, speed: 78, xp: 13, em: 6, size: 38, tpCd: 3.4 },
-      witch: { hp: 58, dmg: 12, speed: 52, xp: 12, em: 6, size: 38, witch: true, flaskCd: 3.2 },
-      piglin: { hp: 66, dmg: 14, speed: 74, xp: 9, em: 5, size: 37 },
-      blaze: { hp: 56, dmg: 13, speed: 66, xp: 11, em: 6, size: 36, ranged: true, shootCd: 1.9 },
-      snow_golem: { hp: 84, dmg: 15, speed: 58, xp: 12, em: 6, size: 42 },
+      slime: { hp: 30, dmg: 8, speed: 62, xp: 5, em: 1, size: 32 },
+      zombie: { hp: 52, dmg: 11, speed: 64, xp: 7, em: 1, size: 36 },
+      shield_zombie: { hp: 105, dmg: 13, speed: 48, xp: 12, em: 2, size: 40, kbResist: 0.2 },
+      skeleton: { hp: 40, dmg: 10, speed: 56, xp: 8, em: 1, size: 36, ranged: true, shootCd: 2.3 },
+      frost_skeleton: { hp: 54, dmg: 12, speed: 58, xp: 9, em: 2, size: 36, ranged: true, shootCd: 2.1 },
+      spider: { hp: 38, dmg: 12, speed: 96, xp: 8, em: 1, size: 36 },
+      creeper: { hp: 46, dmg: 24, speed: 72, xp: 10, em: 2, size: 36, creeper: true, fuse: -1 },
+      enderman: { hp: 64, dmg: 16, speed: 78, xp: 13, em: 2, size: 38, tpCd: 3.4 },
+      witch: { hp: 58, dmg: 12, speed: 52, xp: 12, em: 2, size: 38, witch: true, flaskCd: 3.2 },
+      piglin: { hp: 66, dmg: 14, speed: 74, xp: 9, em: 2, size: 37 },
+      blaze: { hp: 56, dmg: 13, speed: 66, xp: 11, em: 2, size: 36, ranged: true, shootCd: 1.9 },
+      snow_golem: { hp: 84, dmg: 15, speed: 58, xp: 12, em: 3, size: 42 },
     };
     const d = defs[type] || defs.slime;
     const affix = override && override.eliteAffix ? override.eliteAffix : null;
@@ -845,7 +845,7 @@ export class BattleEngine {
       x, y,
       hp, maxHp: hp, dmg, speed: def.speed,
       xp: bossKind === 'boss' ? 140 : 60,
-      em: Math.round((bossKind === 'boss' ? 125 : 55) * this.stage.rewardScale * this.diff.rewardMult),
+      em: Math.round((bossKind === 'boss' ? 70 : 28) * this.stage.rewardScale * this.diff.rewardMult),
       size: Math.round(38 * def.scale),
       kbResist: bossKind === 'boss' ? 0.05 : 0.15,
       hitFlash: 0,
@@ -908,8 +908,8 @@ export class BattleEngine {
       } else if (d < 38) {
         if (ev.kind === 'gold_vein') {
           sound.emerald();
-          const em = Math.round(32 * this.stage.rewardScale * this.stats.emeraldMult * this.diff.rewardMult);
-          const ore = Math.round(12 * this.stats.oreBonus * this.stage.rewardScale * this.diff.rewardMult);
+          const em = Math.round(18 * this.stage.rewardScale * this.stats.emeraldMult * this.diff.rewardMult);
+          const ore = Math.round(8 * this.stats.oreBonus * this.stage.rewardScale * this.diff.rewardMult);
           this.loot.emeralds += em; this.loot.ore += ore;
           this.spawnFloater(ev.x, ev.y - 22, `+${em}💎 +${ore}⛏`, '#FFE14D', true);
           for (let p = 0; p < 16; p++) this.spawnParticle(ev.x, ev.y, '#FFD43B', 1.6);
@@ -1037,7 +1037,7 @@ export class BattleEngine {
     this.drops.push({ kind: 'xp', x: e.x, y: e.y, val: e.xp, life: 32 });
 
     const emMult = this.stats.emeraldMult * (this.furyTimer > 0 ? 1.5 : 1);
-    if (e.bossKind || e.eliteAffix || Math.random() < 0.62) {
+    if (e.bossKind || e.eliteAffix || Math.random() < 0.36) {
       this.drops.push({
         kind: 'emerald',
         x: e.x + (Math.random() - 0.5) * 18, y: e.y + (Math.random() - 0.5) * 18,
@@ -1045,7 +1045,7 @@ export class BattleEngine {
       });
     }
 
-    if (e.bossKind || e.eliteAffix || Math.random() < 0.3) {
+    if (e.bossKind || e.eliteAffix || Math.random() < 0.2) {
       const oreAmt = Math.max(1, Math.round((e.bossKind === 'boss' ? 24 : e.bossKind ? 12 : e.eliteAffix ? 8 : 2) * this.stats.oreBonus * this.stage.rewardScale * this.diff.rewardMult));
       this.drops.push({ kind: 'ore', x: e.x + (Math.random() - 0.5) * 18, y: e.y + (Math.random() - 0.5) * 18, val: oreAmt, life: 36 });
     }
@@ -1071,8 +1071,8 @@ export class BattleEngine {
       this.hitStop = 0.09;
       const cid = e.caseDrop || 'iron';
       this.loot.droppedCases[cid] = (this.loot.droppedCases[cid] || 0) + 1;
-      if (this.diff.id === 'heroic' && Math.random() < 0.5) {
-        const bonusCid = cid === 'iron' ? 'diamond' : 'mythic';
+      if (this.diff.id === 'heroic' && Math.random() < 0.4) {
+        const bonusCid = this.stage.id === 'nether' ? 'mythic' : this.stage.id === 'frost' ? 'diamond' : 'iron';
         this.loot.droppedCases[bonusCid] = (this.loot.droppedCases[bonusCid] || 0) + 1;
       }
       sound.victory();
@@ -1684,8 +1684,8 @@ export class BattleEngine {
         } else if (d.kind === 'elite_crate') {
           sound.evolution();
           this.hero.hp = Math.min(this.hero.maxHp, this.hero.hp + Math.round(this.hero.maxHp * 0.25));
-          this.loot.emeralds += Math.round(45 * this.stage.rewardScale * this.diff.rewardMult);
-          this.loot.ore += Math.round(12 * this.stage.rewardScale * this.diff.rewardMult);
+          this.loot.emeralds += Math.round(22 * this.stage.rewardScale * this.diff.rewardMult);
+          this.loot.ore += Math.round(8 * this.stage.rewardScale * this.diff.rewardMult);
           const choices = this.getPerkChoices();
           if (choices.length) {
             this.applyPerk(choices[0].id);
@@ -1742,7 +1742,7 @@ export class BattleEngine {
   finishRun(victory, retreated = false) {
     if (!this.running) return;
     this.running = false;
-    const bonusEm = victory ? Math.round(105 * this.stage.rewardScale * this.stats.emeraldMult * this.diff.rewardMult) : 0;
+    const bonusEm = victory ? Math.round(65 * this.stage.rewardScale * this.stats.emeraldMult * this.diff.rewardMult) : 0;
     const bonusTickets = victory ? 2 : 0;
     const checkpoint = victory ? null : {
       elapsed: Math.floor(this.elapsed),
