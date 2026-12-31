@@ -71,7 +71,7 @@ jobs:
           EOF
 
       - name: Build C# assembly
-        run: dotnet build godot/CraftBase.csproj -c ExportDebug --nologo
+        run: dotnet build godot/CraftBase.csproj -c Debug --nologo
 
       - name: Import Godot project & export native Android APK
         run: |
