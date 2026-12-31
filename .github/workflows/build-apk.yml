@@ -11,6 +11,9 @@ permissions:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
+    env:
+      GODOT_VERSION: "4.3-stable"
+      TEMPLATE_DIR: "4.3.stable.mono"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -21,27 +24,72 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - name: Set up .NET 8 SDK
+        uses: actions/setup-dotnet@v4
         with:
-          gradle-version: '8.7'
+          dotnet-version: '8.0.x'
 
-      - name: Build Debug APK
-        working-directory: android
-        run: gradle assembleDebug --no-daemon
+      - name: Stamp BuildInfo.cs version
+        run: |
+          SHORT_SHA="${GITHUB_SHA::8}"
+          printf 'namespace CraftBase.Core;\n\npublic static class BuildInfo\n{\n    public const string Version = "%s";\n}\n' "$SHORT_SHA" > godot/Scripts/Core/BuildInfo.cs
+          cat godot/Scripts/Core/BuildInfo.cs
 
-      - name: Prepare APK artifact
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk craft-base.apk
+      - name: Install Godot 4.3 Mono & Export Templates
+        run: |
+          set -euo pipefail
+          curl -fsSL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_mono_linux_x86_64.zip"
+          unzip -q godot.zip -d /tmp/godot-bin
+          rm godot.zip
+          ls -la /tmp/godot-bin/Godot_v${GODOT_VERSION}_mono_linux_x86_64/
+          sudo ln -sf "/tmp/godot-bin/Godot_v${GODOT_VERSION}_mono_linux_x86_64/Godot_v${GODOT_VERSION}_mono_linux.x86_64" /usr/local/bin/godot
+          chmod +x "/tmp/godot-bin/Godot_v${GODOT_VERSION}_mono_linux_x86_64/Godot_v${GODOT_VERSION}_mono_linux.x86_64"
+
+          curl -fsSL -o templates.tpz "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_mono_export_templates.tpz"
+          mkdir -p "$HOME/.local/share/godot/export_templates/${TEMPLATE_DIR}"
+          unzip -q templates.tpz -d /tmp/godot-tpl
+          mv /tmp/godot-tpl/templates/* "$HOME/.local/share/godot/export_templates/${TEMPLATE_DIR}/"
+          rm -rf templates.tpz /tmp/godot-tpl
+
+      - name: Configure Android SDK & Debug Keystore
+        run: |
+          set -euo pipefail
+          echo "ANDROID_HOME=${ANDROID_HOME:-$ANDROID_SDK_ROOT}" >> "$GITHUB_ENV"
+          mkdir -p "$HOME/.android" "$HOME/.config/godot"
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            keytool -keyalg RSA -genkeypair -alias androiddebugkey -keypass android -keystore "$HOME/.android/debug.keystore" -storepass android -dname "CN=Android Debug,O=Android,C=US" -validity 9999 -deststoretype pkcs12
+          fi
+          cat <<EOF > "$HOME/.config/godot/editor_settings-4.3.tres"
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/java_sdk_path = "${JAVA_HOME}"
+          export/android/android_sdk_path = "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          export/android/debug_keystore = "$HOME/.android/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+
+      - name: Build C# assembly
+        run: dotnet build godot/CraftBase.csproj -c ExportDebug --nologo
+
+      - name: Import Godot project & export native Android APK
+        run: |
+          set -euo pipefail
+          godot --headless --path godot --import
+          godot --headless --verbose --path godot --export-debug "Android" ../craft-base.apk
+          ls -lh craft-base.apk
 
       - name: Publish rolling latest release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="latest"
-          NOTES="Автосборка Крафт-База (коммит ${GITHUB_SHA::8}). Приложение автоматически обновляет саму игру при каждом пуше в main."
+          SHORT_SHA="${GITHUB_SHA::8}"
+          NOTES="Нативная сборка Godot 4.3 + C# (.NET 8) — version:${SHORT_SHA}"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" craft-base.apk --clobber
-            gh release edit "$TAG" --title "Крафт-База (последняя версия)" --notes "$NOTES"
+            gh release edit "$TAG" --title "Крафт-База (Godot C# APK)" --notes "$NOTES"
           else
-            gh release create "$TAG" craft-base.apk --title "Крафт-База (последняя версия)" --notes "$NOTES"
+            gh release create "$TAG" craft-base.apk --title "Крафт-База (Godot C# APK)" --notes "$NOTES"
           fi

@@ -1,6 +1,10 @@
 android/.gradle/
 android/build/
 android/app/build/
+godot/.godot/
+godot/.mono/
+godot/bin/
+godot/obj/
 *.iml
 .DS_Store
 node_modules/
