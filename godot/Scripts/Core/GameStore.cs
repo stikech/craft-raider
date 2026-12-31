@@ -678,24 +678,24 @@ public sealed class GameStore
     {
         if (toMax)
         {
-            State.Buildings["keep"] = 10;
-            State.Buildings["farm"] = Math.Max(State.Buildings.GetValueOrDefault("farm"), 8);
-            State.Buildings["mine"] = Math.Max(State.Buildings.GetValueOrDefault("mine"), 8);
-            State.Buildings["smithy"] = Math.Max(State.Buildings.GetValueOrDefault("smithy"), 8);
-            State.Buildings["enchant"] = Math.Max(State.Buildings.GetValueOrDefault("enchant"), 6);
+            State.Buildings["keep"] = 15;
+            State.Buildings["farm"] = Math.Max(State.Buildings.GetValueOrDefault("farm"), 15);
+            State.Buildings["mine"] = Math.Max(State.Buildings.GetValueOrDefault("mine"), 15);
+            State.Buildings["smithy"] = Math.Max(State.Buildings.GetValueOrDefault("smithy"), 12);
+            State.Buildings["enchant"] = Math.Max(State.Buildings.GetValueOrDefault("enchant"), 12);
         }
         else
         {
-            State.Buildings["keep"] = Math.Min(10, State.Buildings.GetValueOrDefault("keep", 1) + 1);
+            State.Buildings["keep"] = Math.Min(15, State.Buildings.GetValueOrDefault("keep", 1) + 1);
         }
         Emit();
     }
 
     public void DevUnlockAllStages()
     {
-        if (State.Buildings.GetValueOrDefault("keep", 1) < 4) State.Buildings["keep"] = 4;
-        foreach (string id in new[] { "meadow", "birch", "frost" })
-            if (!State.ClearedStages.Contains(id)) State.ClearedStages.Add(id);
+        if (State.Buildings.GetValueOrDefault("keep", 1) < 14) State.Buildings["keep"] = 14;
+        foreach (var st in GameConfig.Stages)
+            if (!State.ClearedStages.Contains(st.Id)) State.ClearedStages.Add(st.Id);
         Emit();
     }
 

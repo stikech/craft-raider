@@ -103,6 +103,7 @@ public static class PixelArtFactory
             "water0" => ToTex(name, BuildWater(0)),
             "water1" => ToTex(name, BuildWater(1)),
             "cobble" => ToTex(name, BuildCobble()),
+            _ when name.StartsWith("skill_") => ToTex(name, BuildSkillIcon(name["skill_".Length..])),
             _ => Get("emerald"),
         };
     }
@@ -186,6 +187,36 @@ public static class PixelArtFactory
             case "nether":
                 pal = new[] { Color.FromHtml("#992822"), Color.FromHtml("#AD332B"), Color.FromHtml("#7F1E1A"), Color.FromHtml("#C44537"), Color.FromHtml("#631613") };
                 fA = Color.FromHtml("#FF9F1C"); fB = Color.FromHtml("#FFD43B"); break;
+            case "desert":
+                pal = new[] { Color.FromHtml("#E6C27A"), Color.FromHtml("#F0D08A"), Color.FromHtml("#D4AD63"), Color.FromHtml("#F7DE9E"), Color.FromHtml("#C29A52") };
+                fA = Color.FromHtml("#4ADE80"); fB = Color.FromHtml("#F59E0B"); break;
+            case "mushroom":
+                pal = new[] { Color.FromHtml("#7E6B8F"), Color.FromHtml("#8F7BA1"), Color.FromHtml("#6B5A7A"), Color.FromHtml("#A592B8"), Color.FromHtml("#574666") };
+                fA = Color.FromHtml("#EF4444"); fB = Color.FromHtml("#E879F9"); break;
+            case "jungle":
+                pal = new[] { Color.FromHtml("#3A8F3E"), Color.FromHtml("#47A34B"), Color.FromHtml("#2E7832"), Color.FromHtml("#57BD5B"), Color.FromHtml("#235E26") };
+                fA = Color.FromHtml("#FACC15"); fB = Color.FromHtml("#EC4899"); break;
+            case "ocean":
+                pal = new[] { Color.FromHtml("#2D7D8A"), Color.FromHtml("#3A92A1"), Color.FromHtml("#216672"), Color.FromHtml("#4FA9B8"), Color.FromHtml("#1A5059") };
+                fA = Color.FromHtml("#67E8F9"); fB = Color.FromHtml("#FB7185"); break;
+            case "mansion":
+                pal = new[] { Color.FromHtml("#4E392E"), Color.FromHtml("#5C4437"), Color.FromHtml("#3D2B22"), Color.FromHtml("#6B5041"), Color.FromHtml("#2E2019") };
+                fA = Color.FromHtml("#A855F7"); fB = Color.FromHtml("#CBD5E1"); break;
+            case "amethyst":
+                pal = new[] { Color.FromHtml("#5B3A75"), Color.FromHtml("#6E468F"), Color.FromHtml("#482C5E"), Color.FromHtml("#8A5BAD"), Color.FromHtml("#37214A") };
+                fA = Color.FromHtml("#F0ABFC"); fB = Color.FromHtml("#60A5FA"); break;
+            case "basalt":
+                pal = new[] { Color.FromHtml("#3E3B42"), Color.FromHtml("#4D4952"), Color.FromHtml("#302D33"), Color.FromHtml("#5D5863"), Color.FromHtml("#232126") };
+                fA = Color.FromHtml("#F97316"); fB = Color.FromHtml("#FDE047"); break;
+            case "deepdark":
+                pal = new[] { Color.FromHtml("#14282E"), Color.FromHtml("#1B363E"), Color.FromHtml("#0E1D21"), Color.FromHtml("#234650"), Color.FromHtml("#0A1518") };
+                fA = Color.FromHtml("#2DD4BF"); fB = Color.FromHtml("#06B6D4"); break;
+            case "bastion":
+                pal = new[] { Color.FromHtml("#382B2E"), Color.FromHtml("#47373B"), Color.FromHtml("#2A2022"), Color.FromHtml("#594449"), Color.FromHtml("#1E1618") };
+                fA = Color.FromHtml("#FACC15"); fB = Color.FromHtml("#F59E0B"); break;
+            case "end_citadel":
+                pal = new[] { Color.FromHtml("#D8D39E"), Color.FromHtml("#E6E2B0"), Color.FromHtml("#C7C18B"), Color.FromHtml("#F0ECC2"), Color.FromHtml("#B3AC76") };
+                fA = Color.FromHtml("#C084FC"); fB = Color.FromHtml("#A855F7"); break;
             default:
                 pal = new[] { Color.FromHtml("#5BC245"), Color.FromHtml("#68CF51"), Color.FromHtml("#4FA83C"), Color.FromHtml("#7AE05F"), Color.FromHtml("#439632") };
                 fA = Color.FromHtml("#FFD43B"); fB = Color.FromHtml("#FF6B6B"); break;
@@ -213,6 +244,20 @@ public static class PixelArtFactory
             Rect(img, 8, 10, 2, 8, Color.FromHtml("#FF6B1A"));
             Rect(img, 10, 14, 6, 2, Color.FromHtml("#FFD43B"));
         }
+        else if (variant == 3 && biome is "basalt" or "bastion")
+        {
+            Rect(img, 7, 10, 5, 4, biome == "bastion" ? Color.FromHtml("#FACC15") : Color.FromHtml("#F97316"));
+            Rect(img, 19, 18, 6, 4, biome == "bastion" ? Color.FromHtml("#FDE047") : Color.FromHtml("#FDE047"));
+        }
+        else if (variant == 3 && biome is "deepdark" or "amethyst" or "end_citadel")
+        {
+            Rect(img, 5, 7, 4, 3, fA); Rect(img, 18, 19, 5, 3, fB);
+            Rect(img, 10, 22, 6, 2, fA);
+        }
+        else if (variant == 2 && biome == "ocean")
+        {
+            Rect(img, 0, 15, 32, 2, pal[4]); Rect(img, 15, 0, 2, 32, pal[4]);
+        }
         return ToTex(key, img);
     }
 
@@ -225,6 +270,70 @@ public static class PixelArtFactory
         if (biome == "birch") { leaf = Color.FromHtml("#EAB308"); hi = Color.FromHtml("#FDE047"); dk = Color.FromHtml("#B45309"); trunk = Color.FromHtml("#E2E8F0"); }
         else if (biome == "frost") { leaf = Color.FromHtml("#1D7874"); hi = Color.FromHtml("#E0F7FF"); dk = Color.FromHtml("#114B4F"); trunk = Color.FromHtml("#6D4C41"); }
         else if (biome == "nether") { leaf = Color.FromHtml("#DC2626"); hi = Color.FromHtml("#FF6B4A"); dk = Color.FromHtml("#7F1D1D"); trunk = Color.FromHtml("#472D30"); }
+        else if (biome == "desert")
+        {
+            Rect(img, 10, 39, 20, 6, new Color(0, 0, 0, 0.22f));
+            Box(img, 15, 8, 10, 35, Color.FromHtml("#22C55E"), Color.FromHtml("#86EFAC"), Color.FromHtml("#166534"));
+            Box(img, 8, 18, 8, 10, Color.FromHtml("#22C55E"), Color.FromHtml("#86EFAC"), Color.FromHtml("#166534"));
+            Box(img, 24, 14, 8, 10, Color.FromHtml("#22C55E"), Color.FromHtml("#86EFAC"), Color.FromHtml("#166534"));
+            Rect(img, 17, 6, 6, 3, Color.FromHtml("#FACC15"));
+            return ToTex(key, img);
+        }
+        else if (biome == "mushroom")
+        {
+            Rect(img, 8, 39, 24, 6, new Color(0, 0, 0, 0.22f));
+            Box(img, 14, 22, 12, 21, Color.FromHtml("#E5D5C5"), Colors.White, Color.FromHtml("#A89583"));
+            Box(img, 4, 8, 32, 16, Color.FromHtml("#DC2626"), Color.FromHtml("#F87171"), Color.FromHtml("#7F1D1D"));
+            Rect(img, 9, 11, 5, 5, Colors.White); Rect(img, 22, 13, 6, 5, Colors.White); Rect(img, 16, 17, 4, 4, Colors.White);
+            return ToTex(key, img);
+        }
+        else if (biome == "jungle") { leaf = Color.FromHtml("#16A34A"); hi = Color.FromHtml("#4ADE80"); dk = Color.FromHtml("#14532D"); trunk = Color.FromHtml("#6D4C41"); }
+        else if (biome == "ocean")
+        {
+            Rect(img, 10, 39, 20, 6, new Color(0, 0, 0, 0.22f));
+            Box(img, 11, 10, 18, 33, Color.FromHtml("#0891B2"), Color.FromHtml("#67E8F9"), Color.FromHtml("#164E63"));
+            Rect(img, 14, 14, 12, 6, Color.FromHtml("#22D3EE"));
+            Box(img, 14, 4, 12, 8, Color.FromHtml("#FB7185"), Color.FromHtml("#FECDD3"), Color.FromHtml("#BE123C"));
+            return ToTex(key, img);
+        }
+        else if (biome == "mansion") { leaf = Color.FromHtml("#4C1D95"); hi = Color.FromHtml("#7C3AED"); dk = Color.FromHtml("#2E1065"); trunk = Color.FromHtml("#3E2723"); }
+        else if (biome == "amethyst")
+        {
+            Rect(img, 8, 39, 24, 6, new Color(0, 0, 0, 0.22f));
+            Box(img, 13, 6, 14, 37, Color.FromHtml("#A855F7"), Color.FromHtml("#F5D0FE"), Color.FromHtml("#581C87"));
+            Box(img, 6, 18, 10, 22, Color.FromHtml("#C084FC"), Colors.White, Color.FromHtml("#6B21A8"));
+            Box(img, 24, 16, 10, 24, Color.FromHtml("#E879F9"), Colors.White, Color.FromHtml("#7E22CE"));
+            return ToTex(key, img);
+        }
+        else if (biome == "basalt")
+        {
+            Rect(img, 8, 39, 24, 6, new Color(0, 0, 0, 0.22f));
+            Box(img, 11, 8, 18, 35, Color.FromHtml("#475569"), Color.FromHtml("#94A3B8"), Color.FromHtml("#1E293B"));
+            Rect(img, 16, 12, 8, 5, Color.FromHtml("#F97316")); Rect(img, 15, 24, 10, 4, Color.FromHtml("#FDE047"));
+            return ToTex(key, img);
+        }
+        else if (biome == "deepdark")
+        {
+            Rect(img, 8, 39, 24, 6, new Color(0, 0, 0, 0.22f));
+            Box(img, 12, 12, 16, 31, Color.FromHtml("#0F2A30"), Color.FromHtml("#2DD4BF"), Color.FromHtml("#051013"));
+            Rect(img, 16, 6, 8, 7, Color.FromHtml("#5EEAD4")); Rect(img, 14, 20, 12, 4, Color.FromHtml("#14B8A6"));
+            return ToTex(key, img);
+        }
+        else if (biome == "bastion")
+        {
+            Rect(img, 8, 39, 24, 6, new Color(0, 0, 0, 0.22f));
+            Box(img, 10, 8, 20, 35, Color.FromHtml("#2B2123"), Color.FromHtml("#594449"), Color.FromHtml("#171112"));
+            Rect(img, 13, 12, 6, 5, Color.FromHtml("#FACC15")); Rect(img, 20, 22, 6, 5, Color.FromHtml("#F59E0B"));
+            Rect(img, 12, 32, 14, 4, Color.FromHtml("#FDE047"));
+            return ToTex(key, img);
+        }
+        else if (biome == "end_citadel")
+        {
+            Rect(img, 8, 39, 24, 6, new Color(0, 0, 0, 0.22f));
+            Box(img, 12, 12, 16, 31, Color.FromHtml("#1E1B2E"), Color.FromHtml("#6D28D9"), Color.FromHtml("#09070F"));
+            Box(img, 13, 3, 14, 14, Color.FromHtml("#E879F9"), Colors.White, Color.FromHtml("#7E22CE"));
+            return ToTex(key, img);
+        }
         Rect(img, 8, 39, 24, 6, new Color(0, 0, 0, 0.22f));
         Box(img, 15, 24, 10, 19, trunk, Colors.White, Color.FromHtml("#3B2313"));
         if (biome == "frost")
@@ -266,6 +375,30 @@ public static class PixelArtFactory
             "snow_golem" => BuildGolem(true),
             "ice_lord" => AddCrown(BuildBlaze(true)),
             "nether_lord" => AddCrown(BuildBlaze(false)),
+            // New 10-stage mobs & bosses
+            "husk" => BuildTintedHumanoid(Color.FromHtml("#D6B67C"), Color.FromHtml("#9E7B42"), Color.FromHtml("#3B2B13")),
+            "pharaoh" => AddCrown(BuildTintedHumanoid(Color.FromHtml("#FACC15"), Color.FromHtml("#B45309"), Color.FromHtml("#0EA5E9"))),
+            "spore_slime" => BuildSlime(Color.FromHtml("#A855F7"), Color.FromHtml("#F0ABFC"), Color.FromHtml("#581C87")),
+            "mushroom_cow" => BuildMushroomMob(false),
+            "mushroom_titan" => AddCrown(BuildMushroomMob(true)),
+            "jungle_spider" => BuildTintedSpider(Color.FromHtml("#166534"), Color.FromHtml("#84CC16")),
+            "jungle_idol" => AddCrown(BuildTintedGolem(Color.FromHtml("#22C55E"), Color.FromHtml("#14532D"), Color.FromHtml("#FACC15"))),
+            "drowned" => BuildTintedHumanoid(Color.FromHtml("#0D9488"), Color.FromHtml("#164E63"), Color.FromHtml("#67E8F9")),
+            "guardian" => BuildGuardian(false),
+            "elder_guardian" => AddCrown(BuildGuardian(true)),
+            "vindicator" => BuildTintedHumanoid(Color.FromHtml("#94A3B8"), Color.FromHtml("#334155"), Color.FromHtml("#38BDF8")),
+            "evoker" => BuildTintedHumanoid(Color.FromHtml("#475569"), Color.FromHtml("#1E1B4B"), Color.FromHtml("#FACC15")),
+            "arch_evoker" => AddCrown(BuildTintedHumanoid(Color.FromHtml("#6D28D9"), Color.FromHtml("#2E1065"), Color.FromHtml("#FDE047"))),
+            "crystal_slime" => BuildSlime(Color.FromHtml("#E879F9"), Colors.White, Color.FromHtml("#7E22CE")),
+            "amethyst_golem" => AddCrown(BuildTintedGolem(Color.FromHtml("#C084FC"), Color.FromHtml("#6B21A8"), Color.FromHtml("#FDF4FF"))),
+            "magma_cube" => BuildSlime(Color.FromHtml("#EA580C"), Color.FromHtml("#FDE047"), Color.FromHtml("#7C2D12")),
+            "magma_lord" => AddCrown(BuildTintedGolem(Color.FromHtml("#F97316"), Color.FromHtml("#9A3412"), Color.FromHtml("#FEF08A"))),
+            "sculk_crawler" => BuildTintedSpider(Color.FromHtml("#0F2A30"), Color.FromHtml("#2DD4BF")),
+            "warden" => AddCrown(BuildWarden()),
+            "wither_skeleton" => BuildWitherSkeleton(),
+            "piglin_king" => AddCrown(BuildPiglin()),
+            "shulker" => BuildShulker(),
+            "ender_dragon" => AddCrown(BuildEnderDragon()),
             _ => BuildSlime(Color.FromHtml("#4ADE4D"), Color.FromHtml("#B6FFB3"), Color.FromHtml("#1F9D2B")),
         };
         return ToTex(key, img);
@@ -778,6 +911,205 @@ public static class PixelArtFactory
         Rect(i, 10, 2, 12, 3, Color.FromHtml("#FFD43B"));
         Rect(i, 15, 0, 2, 4, Color.FromHtml("#FFF59D"));
         Rect(i, 15, 3, 2, 2, Color.FromHtml("#FF2A2A"));
+        return i;
+    }
+
+    private static Image BuildTintedHumanoid(Color body, Color shirt, Color eye)
+    {
+        var i = MakeImg();
+        Box(i, 9, 3, 14, 11, body, body.Lightened(0.28f), body.Darkened(0.25f));
+        Rect(i, 12, 8, 3, 2, eye); Rect(i, 17, 8, 3, 2, eye);
+        Box(i, 8, 14, 16, 10, shirt, shirt.Lightened(0.22f), shirt.Darkened(0.3f));
+        Box(i, 4, 14, 4, 8, body, body.Lightened(0.25f), body.Darkened(0.25f));
+        Box(i, 24, 14, 4, 8, body, body.Lightened(0.25f), body.Darkened(0.25f));
+        Box(i, 9, 24, 6, 7, shirt, shirt.Lightened(0.2f), shirt.Darkened(0.35f));
+        Box(i, 17, 24, 6, 7, shirt, shirt.Lightened(0.2f), shirt.Darkened(0.35f));
+        return i;
+    }
+
+    private static Image BuildMushroomMob(bool giant)
+    {
+        var i = MakeImg();
+        var cap = giant ? Color.FromHtml("#9333EA") : Color.FromHtml("#DC2626");
+        Box(i, 5, 3, 22, 11, cap, cap.Lightened(0.3f), cap.Darkened(0.3f));
+        Rect(i, 9, 5, 4, 4, Colors.White); Rect(i, 19, 6, 5, 4, Colors.White);
+        Box(i, 10, 14, 12, 11, Color.FromHtml("#E5D5C5"), Colors.White, Color.FromHtml("#9C8A78"));
+        Rect(i, 12, 17, 3, 2, Out); Rect(i, 17, 17, 3, 2, Out);
+        Box(i, 9, 24, 5, 7, Color.FromHtml("#C7B4A0"), Colors.White, Color.FromHtml("#8A7763"));
+        Box(i, 18, 24, 5, 7, Color.FromHtml("#C7B4A0"), Colors.White, Color.FromHtml("#8A7763"));
+        return i;
+    }
+
+    private static Image BuildTintedSpider(Color body, Color eye)
+    {
+        var i = MakeImg();
+        foreach (var (x, y) in new[] { (2, 10), (2, 16), (2, 22), (24, 10), (24, 16), (24, 22) })
+            Box(i, x, y, 6, 4, body, body.Lightened(0.2f), body.Darkened(0.35f));
+        Box(i, 7, 9, 18, 15, body, body.Lightened(0.22f), body.Darkened(0.3f));
+        Rect(i, 10, 15, 4, 3, eye); Rect(i, 18, 15, 4, 3, eye);
+        return i;
+    }
+
+    private static Image BuildTintedGolem(Color body, Color shade, Color eye)
+    {
+        var i = MakeImg();
+        Box(i, 8, 2, 16, 12, body, Colors.White, shade);
+        Rect(i, 11, 7, 3, 3, eye); Rect(i, 18, 7, 3, 3, eye);
+        Box(i, 5, 13, 22, 12, body, body.Lightened(0.25f), shade);
+        Box(i, 1, 14, 5, 13, body, body.Lightened(0.2f), shade); Box(i, 26, 14, 5, 13, body, body.Lightened(0.2f), shade);
+        Box(i, 8, 24, 6, 7, body, body.Lightened(0.2f), shade); Box(i, 18, 24, 6, 7, body, body.Lightened(0.2f), shade);
+        return i;
+    }
+
+    private static Image BuildGuardian(bool elder)
+    {
+        var c = elder ? Color.FromHtml("#CBD5E1") : Color.FromHtml("#0891B2");
+        var dk = elder ? Color.FromHtml("#475569") : Color.FromHtml("#155E75");
+        var sp = elder ? Color.FromHtml("#38BDF8") : Color.FromHtml("#F97316");
+        var i = MakeImg();
+        Rect(i, 4, 13, 4, 6, sp); Rect(i, 24, 13, 4, 6, sp); Rect(i, 13, 3, 6, 4, sp); Rect(i, 13, 25, 6, 4, sp);
+        Box(i, 7, 7, 18, 18, c, Colors.White, dk);
+        Box(i, 12, 12, 8, 8, Colors.White, Colors.White, Color.FromHtml("#CBD5E1"));
+        Rect(i, 14, 14, 4, 4, sp);
+        return i;
+    }
+
+    private static Image BuildWarden()
+    {
+        var i = MakeImg();
+        Rect(i, 4, 2, 5, 9, Color.FromHtml("#2DD4BF")); Rect(i, 23, 2, 5, 9, Color.FromHtml("#2DD4BF"));
+        Box(i, 8, 4, 16, 11, Color.FromHtml("#0F2A30"), Color.FromHtml("#2DD4BF"), Color.FromHtml("#061317"));
+        Rect(i, 10, 8, 12, 4, Color.FromHtml("#0B1A1F"));
+        Box(i, 5, 14, 22, 12, Color.FromHtml("#0F2A30"), Color.FromHtml("#1B4D54"), Color.FromHtml("#051013"));
+        Rect(i, 12, 17, 8, 6, Color.FromHtml("#5EEAD4"));
+        Box(i, 2, 15, 4, 12, Color.FromHtml("#0F2A30"), Color.FromHtml("#2DD4BF"), Color.FromHtml("#051013"));
+        Box(i, 26, 15, 4, 12, Color.FromHtml("#0F2A30"), Color.FromHtml("#2DD4BF"), Color.FromHtml("#051013"));
+        Box(i, 9, 25, 5, 6, Color.FromHtml("#0F2A30"), Color.FromHtml("#1B4D54"), Color.FromHtml("#051013"));
+        Box(i, 18, 25, 5, 6, Color.FromHtml("#0F2A30"), Color.FromHtml("#1B4D54"), Color.FromHtml("#051013"));
+        return i;
+    }
+
+    private static Image BuildWitherSkeleton()
+    {
+        var i = MakeImg();
+        Box(i, 9, 2, 14, 12, Color.FromHtml("#262626"), Color.FromHtml("#525252"), Colors.Black);
+        Rect(i, 11, 7, 4, 3, Color.FromHtml("#C084FC")); Rect(i, 17, 7, 4, 3, Color.FromHtml("#C084FC"));
+        Box(i, 10, 14, 12, 10, Color.FromHtml("#171717"), Color.FromHtml("#404040"), Colors.Black);
+        Rect(i, 11, 16, 10, 2, Color.FromHtml("#525252")); Rect(i, 11, 19, 10, 2, Color.FromHtml("#525252"));
+        Box(i, 11, 24, 4, 7, Color.FromHtml("#262626"), Color.FromHtml("#525252"), Colors.Black);
+        Box(i, 17, 24, 4, 7, Color.FromHtml("#262626"), Color.FromHtml("#525252"), Colors.Black);
+        return i;
+    }
+
+    private static Image BuildShulker()
+    {
+        var i = MakeImg();
+        Box(i, 6, 5, 20, 10, Color.FromHtml("#9333EA"), Color.FromHtml("#E879F9"), Color.FromHtml("#581C87"));
+        Box(i, 9, 12, 14, 10, Color.FromHtml("#FEF3C7"), Colors.White, Color.FromHtml("#D6D3D1"));
+        Rect(i, 12, 15, 3, 3, Out); Rect(i, 17, 15, 3, 3, Out);
+        Box(i, 6, 19, 20, 10, Color.FromHtml("#7E22CE"), Color.FromHtml("#C084FC"), Color.FromHtml("#4C1D95"));
+        return i;
+    }
+
+    private static Image BuildEnderDragon()
+    {
+        var i = MakeImg();
+        Rect(i, 1, 8, 8, 12, Color.FromHtml("#1E1B2E")); Rect(i, 23, 8, 8, 12, Color.FromHtml("#1E1B2E"));
+        Rect(i, 2, 10, 5, 8, Color.FromHtml("#6D28D9")); Rect(i, 25, 10, 5, 8, Color.FromHtml("#6D28D9"));
+        Box(i, 8, 5, 16, 14, Color.FromHtml("#18181B"), Color.FromHtml("#52525B"), Colors.Black);
+        Rect(i, 10, 11, 4, 3, Color.FromHtml("#E879F9")); Rect(i, 18, 11, 4, 3, Color.FromHtml("#E879F9"));
+        Rect(i, 12, 16, 8, 4, Color.FromHtml("#3F3F46"));
+        Box(i, 10, 19, 12, 10, Color.FromHtml("#18181B"), Color.FromHtml("#4C1D95"), Colors.Black);
+        Rect(i, 13, 21, 6, 6, Color.FromHtml("#C084FC"));
+        return i;
+    }
+
+    private static Image BuildSkillIcon(string perkId)
+    {
+        var perk = Array.Find(GameConfig.Perks, p => p.Id == perkId);
+        var spec = perk?.Spec;
+        var pCol = spec != null ? Color.FromHtml(spec.PrimaryHex) : Color.FromHtml("#38BDF8");
+        var aCol = spec != null ? Color.FromHtml(spec.AccentHex) : Colors.White;
+        var arch = spec?.Archetype ?? AbilityArchetype.PulseNova;
+
+        var i = MakeImg(32, 32);
+        // Dark crisp framed badge background
+        Box(i, 2, 2, 28, 28, pCol.Darkened(0.62f), pCol, pCol.Darkened(0.82f), Out);
+
+        switch (arch)
+        {
+            case AbilityArchetype.ProjectileVolley:
+                for (int k = -1; k <= 1; k++)
+                {
+                    int oy = k * 7;
+                    Rect(i, 6, 15 + oy, 16, 3, pCol);
+                    Rect(i, 20, 13 + oy, 5, 7, aCol);
+                    Rect(i, 23, 15 + oy, 3, 3, Colors.White);
+                }
+                break;
+            case AbilityArchetype.BoomerangArc:
+                Box(i, 7, 7, 18, 6, pCol, Colors.White, pCol.Darkened(0.35f));
+                Box(i, 19, 7, 6, 18, aCol, Colors.White, aCol.Darkened(0.35f));
+                Rect(i, 10, 20, 6, 5, pCol.Lightened(0.25f));
+                break;
+            case AbilityArchetype.OrbitRing:
+                Box(i, 12, 12, 8, 8, Colors.White, Colors.White, aCol);
+                Box(i, 13, 4, 6, 6, pCol, Colors.White, pCol.Darkened(0.3f));
+                Box(i, 13, 22, 6, 6, pCol, Colors.White, pCol.Darkened(0.3f));
+                Box(i, 4, 13, 6, 6, aCol, Colors.White, aCol.Darkened(0.3f));
+                Box(i, 22, 13, 6, 6, aCol, Colors.White, aCol.Darkened(0.3f));
+                break;
+            case AbilityArchetype.SkyStrike:
+                Rect(i, 12, 4, 8, 18, pCol);
+                Rect(i, 14, 4, 4, 18, Colors.White);
+                Box(i, 7, 20, 18, 7, aCol, Colors.White, pCol.Darkened(0.35f));
+                break;
+            case AbilityArchetype.PulseNova:
+                Box(i, 5, 5, 22, 22, pCol.Darkened(0.2f), aCol, pCol.Darkened(0.45f));
+                Box(i, 9, 9, 14, 14, pCol, Colors.White, aCol.Darkened(0.2f));
+                Rect(i, 13, 13, 6, 6, Colors.White);
+                break;
+            case AbilityArchetype.GroundZone:
+                Box(i, 5, 14, 22, 12, pCol, aCol, pCol.Darkened(0.4f));
+                Rect(i, 9, 17, 5, 4, aCol);
+                Rect(i, 17, 19, 6, 4, Colors.White);
+                Rect(i, 13, 9, 3, 4, aCol); Rect(i, 19, 7, 3, 5, pCol.Lightened(0.3f));
+                break;
+            case AbilityArchetype.ChainArc:
+                Rect(i, 6, 6, 6, 6, aCol);
+                Rect(i, 12, 10, 8, 3, pCol);
+                Rect(i, 13, 13, 6, 6, Colors.White);
+                Rect(i, 19, 18, 5, 3, pCol);
+                Rect(i, 20, 20, 6, 6, aCol);
+                break;
+            case AbilityArchetype.TurretTotem:
+                Box(i, 10, 15, 12, 12, pCol, Colors.White, pCol.Darkened(0.4f));
+                Box(i, 8, 7, 16, 10, aCol, Colors.White, pCol.Darkened(0.3f));
+                Rect(i, 14, 9, 4, 4, Colors.White);
+                break;
+            case AbilityArchetype.CompanionSummon:
+                Box(i, 9, 6, 14, 12, pCol, Colors.White, pCol.Darkened(0.35f));
+                Rect(i, 12, 11, 3, 2, aCol); Rect(i, 17, 11, 3, 2, aCol);
+                Box(i, 8, 18, 16, 9, aCol, Colors.White, pCol.Darkened(0.35f));
+                break;
+            case AbilityArchetype.BeamSweep:
+                Rect(i, 4, 11, 24, 10, pCol);
+                Rect(i, 4, 13, 24, 6, aCol);
+                Rect(i, 4, 15, 24, 2, Colors.White);
+                Box(i, 4, 9, 7, 14, aCol, Colors.White, pCol.Darkened(0.35f));
+                break;
+            case AbilityArchetype.ReactiveProc:
+                Box(i, 9, 7, 14, 18, pCol, aCol, pCol.Darkened(0.4f));
+                Rect(i, 5, 12, 4, 3, Colors.White); Rect(i, 23, 12, 4, 3, Colors.White);
+                Rect(i, 14, 4, 4, 4, aCol); Rect(i, 14, 24, 4, 4, aCol);
+                break;
+            default: // TacticalPassive
+                Box(i, 7, 7, 18, 18, pCol, Colors.White, pCol.Darkened(0.4f));
+                Rect(i, 13, 9, 6, 14, aCol);
+                Rect(i, 9, 13, 14, 6, aCol);
+                Rect(i, 14, 14, 4, 4, Colors.White);
+                break;
+        }
         return i;
     }
 }

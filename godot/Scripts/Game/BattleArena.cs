@@ -60,7 +60,7 @@ public sealed partial class BattleArena : Control
         public int Dmg, Xp, Em;
         public bool Ranged, Creeper, Witch;
         public float ShootCd, AimTimer = -1f, AimAng, Fuse = -1f, TpCd, FlaskCd, TrailCd = 0.8f;
-        public float HitFlash, StunTimer, FreezeTimer, PickCd, Phase;
+        public float HitFlash, StunTimer, FreezeTimer, SlowTimer, BurnTimer, PoisonTimer, DotTickCd, PickCd, Phase;
         public Vector2 Knock;
         public bool Dead, Enraged;
         public string? BossKind; // "mb1", "mb2", "boss"
@@ -71,14 +71,18 @@ public sealed partial class BattleArena : Control
     }
 
     private sealed class Drop { public string Kind = "xp"; public string? CaseId; public Vector2 Pos; public int Val; public float Life = 32f; }
-    private sealed class Proj { public Vector2 Pos, Vel; public float Ang, DmgMult, Life; public int Pierce; public Color Col; public HashSet<Enemy>? Hits; public bool Big; }
+    private sealed class Proj { public Vector2 Pos, Vel; public float Ang, DmgMult, Life; public int Pierce; public Color Col; public HashSet<Enemy>? Hits; public bool Big, Homing; public StatusKind Status; }
     private sealed class EProj { public Vector2 Pos, Vel; public int Dmg; public float Life; public Color Col; }
     private sealed class MapEvent { public string Kind = "tnt"; public Vector2 Pos; public float Fuse = -1f, Life = 32f; }
     private sealed class Hazard { public Vector2 Pos; public float Radius, Life, TickCd; public int Dmg; public Color Col; }
-    private sealed class FriendlyHazard { public Vector2 Pos; public float Radius, Life, TickCd, DmgMult; }
+    private sealed class FriendlyHazard { public Vector2 Pos; public float Radius, Life, TickCd, DmgMult; public Color Col = new(1f, 0.45f, 0.1f, 0.36f); public StatusKind Status; }
     private sealed class Comet { public Vector2 Pos, Target; public float Timer, MaxTimer, Radius, DmgMult; }
     private sealed class ThrownTnt { public Vector2 Start, Target, Pos; public float Timer, MaxTimer, Radius, DmgMult; }
-    private sealed class Ally { public Vector2 Pos; public float Life, MaxLife, AtkCd, DmgMult; public bool Elite; }
+    private sealed class Ally { public Vector2 Pos; public float Life, MaxLife, AtkCd, DmgMult; public bool Elite; public Color Tint = Colors.White; }
+    private sealed class Boomerang { public Vector2 Pos, Dir; public float Speed, Timer, MaxTimer, DmgMult; public bool Returning; public Color Col, Accent; public StatusKind Status; public HashSet<Enemy> Hits = new(); }
+    private sealed class Turret { public Vector2 Pos; public float Life, MaxLife, FireCd, Range, DmgMult; public Color Col, Accent; public StatusKind Status; public string SkillId = ""; }
+    private sealed class BeamFx { public Vector2 Start, End; public float Life, MaxLife, Width; public Color Col, Accent; }
+    private sealed class ChainFx { public List<Vector2> Points = new(); public float Life, MaxLife; public Color Col; }
     private sealed class SlashFx { public Vector2 Pos; public float Ang, Reach, Arc, Life, MaxLife; public Color Col; }
     private sealed class RingFx { public Vector2 Pos; public float Radius, Life, MaxLife; public Color Col; }
     private sealed class Telegraph { public Vector2 Pos; public float Radius, Timer, MaxTimer; public int Dmg; }
@@ -97,6 +101,10 @@ public sealed partial class BattleArena : Control
     private readonly List<Comet> _comets = new();
     private readonly List<ThrownTnt> _tnts = new();
     private readonly List<Ally> _allies = new();
+    private readonly List<Boomerang> _boomerangs = new();
+    private readonly List<Turret> _turrets = new();
+    private readonly List<BeamFx> _beams = new();
+    private readonly List<ChainFx> _chains = new();
     private readonly List<SlashFx> _slashes = new();
     private readonly List<RingFx> _rings = new();
     private readonly List<Telegraph> _telegraphs = new();
@@ -106,6 +114,10 @@ public sealed partial class BattleArena : Control
     private readonly List<Floater> _floaters = new();
     private readonly List<(Vector2 Pos, float Life)> _afterimages = new();
     private readonly List<(Vector2 Pos, bool IsTree)> _props = new();
+    private readonly Dictionary<string, float> _skillCds = new();
+    private readonly Dictionary<string, float> _orbitHitCds = new();
+    private float _regenAcc;
+    private bool _totemUsed;
 
     public bool Running { get; private set; }
     public bool Paused { get; private set; }
@@ -162,8 +174,10 @@ public sealed partial class BattleArena : Control
 
         _enemies.Clear(); _drops.Clear(); _projs.Clear(); _eProjs.Clear(); _events.Clear();
         _hazards.Clear(); _fHazards.Clear(); _comets.Clear(); _tnts.Clear(); _allies.Clear();
+        _boomerangs.Clear(); _turrets.Clear(); _beams.Clear(); _chains.Clear();
         _slashes.Clear(); _rings.Clear(); _telegraphs.Clear(); _charges.Clear(); _lightnings.Clear();
         _particles.Clear(); _floaters.Clear(); _afterimages.Clear(); _props.Clear();
+        _skillCds.Clear(); _orbitHitCds.Clear(); _regenAcc = 0f; _totemUsed = false;
         Perks.Clear();
 
         if (cp != null && cp.Elapsed >= 5f)
@@ -219,8 +233,10 @@ public sealed partial class BattleArena : Control
         if (!Running || Paused || _dashCd > 0f) return;
         Vector2 dir = _heroFacing.LengthSquared() > 0.01f ? _heroFacing.Normalized() : Vector2.Right;
         _dashTime = 0.2f; _dashVel = dir * 560f; _invuln = MathF.Max(_invuln, 0.5f);
-        _dashCd = DashMaxCd; _runDashes++; _shake = MathF.Max(_shake, 4f);
+        float agilityCdMult = Math.Max(0.45f, 1f - Perks.GetValueOrDefault("wild_agility") * 0.10f);
+        _dashCd = DashMaxCd * agilityCdMult; _runDashes++; _shake = MathF.Max(_shake, 4f);
         _audio.Dash();
+        FireCactusThorns();
         AddFloater(_heroPos + new Vector2(0, -26), "РЫВОК!", Color.FromHtml("#5CEEFF"));
     }
 
@@ -236,6 +252,7 @@ public sealed partial class BattleArena : Control
             int next = Perks.GetValueOrDefault(id) + 1;
             Perks[id] = next;
             if (id == "shield") { _shieldCharges = next >= 6 ? 2 : 1; _shieldRegenCd = 0f; }
+            if (id == "regen_spores") { _bonusMaxHp += 20; _maxHp += 20; _hp = MathF.Min(_maxHp, _hp + 20f); }
             if (next == 6 && GameConfig.Evolutions.TryGetValue(id, out var evo))
             {
                 _audio.Legendary();
@@ -250,6 +267,7 @@ public sealed partial class BattleArena : Control
     {
         var choices = new List<PerkChoice>();
         var used = new HashSet<string>();
+        int curStageIdx = GameConfig.GetStageIndex(_stage.Id);
 
         foreach (var (id, evo) in GameConfig.Evolutions)
         {
@@ -261,10 +279,27 @@ public sealed partial class BattleArena : Control
         }
 
         var eligible = GameConfig.Perks.Where(p =>
-            !used.Contains(p.Id) && p.MinLevel <= _level &&
-            (GameConfig.Evolutions.ContainsKey(p.Id) ? Perks.GetValueOrDefault(p.Id) < 5 : Perks.GetValueOrDefault(p.Id) < p.MaxLv)).ToList();
+        {
+            if (used.Contains(p.Id)) return false;
+            int cap = GameConfig.Evolutions.ContainsKey(p.Id) ? 5 : p.MaxLv;
+            if (Perks.GetValueOrDefault(p.Id) >= cap) return false;
+            if (p.StageId == _stage.Id) return true;
+            if (p.StageId == null) return p.MinLevel <= _level;
+            int pIdx = GameConfig.GetStageIndex(p.StageId);
+            return pIdx <= curStageIdx || p.MinLevel <= _level;
+        }).ToList();
 
-        var fresh = eligible.Where(p => p.MinLevel == _level).ToList();
+        // Guarantee at least 1 signature ability from the current stage (when available)
+        var stageFresh = eligible.Where(p => p.StageId == _stage.Id).OrderBy(_ => _rng.Next()).ToList();
+        if (stageFresh.Count > 0 && choices.Count < 3)
+        {
+            var pick = stageFresh[0];
+            int cur = Perks.GetValueOrDefault(pick.Id);
+            choices.Add(new PerkChoice(pick.Id, pick.Name, pick.Icon, pick.Desc, cur, cur + 1, false, cur == 0));
+            used.Add(pick.Id);
+        }
+
+        var fresh = eligible.Where(p => !used.Contains(p.Id) && p.MinLevel == _level).ToList();
         if (fresh.Count > 0 && choices.Count < 3)
         {
             var pick = fresh[_rng.Next(fresh.Count)];
@@ -278,7 +313,7 @@ public sealed partial class BattleArena : Control
         {
             if (choices.Count >= 3) break;
             int cur = Perks.GetValueOrDefault(p.Id);
-            choices.Add(new PerkChoice(p.Id, p.Name, p.Icon, p.Desc, cur, cur + 1, false, p.MinLevel == _level));
+            choices.Add(new PerkChoice(p.Id, p.Name, p.Icon, p.Desc, cur, cur + 1, false, p.StageId == _stage.Id && cur == 0));
         }
         return choices;
     }
@@ -342,6 +377,13 @@ public sealed partial class BattleArena : Control
     public void DevKillAll() { foreach (var e in _enemies.ToList()) if (!e.Dead) KillEnemy(e); }
     public void DevSpawnElite() => SpawnElite();
     public void DevSpawnSwarm() => SpawnSwarmRing(18);
+    public void DevGrantStagePerks()
+    {
+        var list = GameConfig.GetStagePerks(_stage.Id);
+        if (list.Length == 0) list = GameConfig.Perks.Take(5).ToArray();
+        foreach (var p in list) DevGivePerk(p.Id);
+        ShowBanner($"DEV: +1 к {list.Length} способн. карты!", 2.2f);
+    }
     public void Retreat() => FinishRun(false, true);
 
     private void ShowBanner(string text, float dur) { _bannerTimer = dur; BannerChanged?.Invoke(text); }
@@ -471,7 +513,7 @@ public sealed partial class BattleArena : Control
                 if (Input.IsKeyPressed(Key.Space)) TriggerDash();
                 if (move.LengthSquared() > 1f) move = move.Normalized();
             }
-            float spd = _stats.MoveSpeed * (1f + Perks.GetValueOrDefault("haste") * 0.15f) * (_furyTimer > 0f ? 1.25f : 1f) * (_slowTimer > 0f ? 0.65f : 1f);
+            float spd = _stats.MoveSpeed * (1f + Perks.GetValueOrDefault("haste") * 0.15f + Perks.GetValueOrDefault("wild_agility") * 0.08f) * (_furyTimer > 0f ? 1.25f : 1f) * (_slowTimer > 0f ? 0.65f : 1f);
             _heroPos += move * spd * dt;
             if (move.Length() > 0.1f) { _heroFacing = move.Normalized(); _walkAnim += dt * 11f; }
             else _walkAnim = 0f;
@@ -554,7 +596,7 @@ public sealed partial class BattleArena : Control
     {
         ShowBanner("⚠ ВОЛНА ОКРУЖЕНИЯ!", 2.5f); _audio.BossHorn();
         float prog = Math.Clamp(Elapsed / _stage.Duration, 0f, 1f);
-        string t = _stage.Biome == "nether" ? "piglin" : _stage.Biome == "frost" ? "frost_skeleton" : "spider";
+        string t = PickMobType();
         for (int i = 0; i < count; i++)
         {
             float a = i * MathF.Tau / count;
@@ -566,7 +608,7 @@ public sealed partial class BattleArena : Control
     {
         var affixes = new[] { ("fast", "⚡ БЫСТРЫЙ", "#38BDF8", 1.45f, 2.2f), ("tank", "🛡 БРОНЯ", "#CBD5E1", 0.85f, 4.0f), ("fire", "🔥 ОГНЕННЫЙ", "#FF6B1A", 1.05f, 2.7f), ("frost", "❄️ МОРОЗ", "#7DD3FC", 1.0f, 2.6f) };
         var af = affixes[_rng.Next(affixes.Length)];
-        string t = _stage.Biome == "nether" ? "piglin" : "shield_zombie";
+        string t = _stage.Pool[^1].Mobs[0];
         var e = SpawnMob(Math.Clamp(Elapsed / _stage.Duration, 0f, 1f), t, null, af.Item5, 1.45f);
         e.EliteAffix = af.Item1; e.EliteLabel = af.Item2; e.EliteColor = Color.FromHtml(af.Item3); e.Speed *= af.Item4; e.KbResist = 0.25f;
         _audio.Crit(); ShowBanner($"ЭЛИТА: {af.Item2}!", 2.4f);
@@ -594,14 +636,27 @@ public sealed partial class BattleArena : Control
             "piglin" => (66, 14, 74f, 9, 2, 37f),
             "blaze" => (56, 13, 66f, 11, 2, 36f),
             "snow_golem" => (84, 15, 58f, 12, 3, 42f),
+            "husk" => (70, 14, 62f, 10, 2, 37f),
+            "spore_slime" => (62, 13, 66f, 10, 2, 34f),
+            "mushroom_cow" => (76, 13, 58f, 11, 2, 38f),
+            "jungle_spider" => (58, 15, 102f, 11, 2, 36f),
+            "drowned" => (74, 14, 68f, 12, 2, 37f),
+            "guardian" => (82, 16, 62f, 13, 3, 38f),
+            "vindicator" => (86, 18, 86f, 14, 3, 38f),
+            "evoker" => (74, 17, 56f, 15, 3, 38f),
+            "crystal_slime" => (78, 15, 70f, 14, 3, 36f),
+            "magma_cube" => (88, 17, 68f, 15, 3, 38f),
+            "sculk_crawler" => (80, 18, 94f, 16, 3, 38f),
+            "wither_skeleton" => (96, 20, 76f, 17, 3, 40f),
+            "shulker" => (92, 19, 44f, 18, 4, 38f),
             _ => (30, 8, 62f, 5, 1, 32f),
         };
         var e = new Enemy
         {
             Type = type, Pos = pos, Hp = hp * hpM, MaxHp = hp * hpM, Dmg = (int)MathF.Round(dmg * dmM),
             Speed = spd * 1.16f, Xp = xp, Em = (int)MathF.Round(em * _stage.RewardScale * _diff.RewardMult),
-            Size = sz * szMult, KbResist = type == "shield_zombie" ? 0.2f : 1f,
-            Ranged = type is "skeleton" or "frost_skeleton" or "blaze", ShootCd = 2.2f,
+            Size = sz * szMult, KbResist = type is "shield_zombie" or "shulker" ? 0.2f : 1f,
+            Ranged = type is "skeleton" or "frost_skeleton" or "blaze" or "guardian" or "evoker" or "shulker" or "drowned", ShootCd = 2.2f,
             Creeper = type == "creeper", Witch = type == "witch", FlaskCd = 3.2f, TpCd = 3.4f,
             Phase = (float)(_rng.NextDouble() * MathF.Tau),
         };
@@ -636,8 +691,15 @@ public sealed partial class BattleArena : Control
 
     private (int Dmg, bool IsCrit) RollDmg(float mult)
     {
-        bool crit = _rng.Next(100) < (_stats.Crit + Perks.GetValueOrDefault("vampirism") * 6);
-        return (Math.Max(1, (int)MathF.Round(_stats.Dmg * mult * (crit ? _stats.CritMult : 1f))), crit);
+        int echoLv = Perks.GetValueOrDefault("crystal_echo");
+        int midasLv = Perks.GetValueOrDefault("midas_touch");
+        int basaltLv = Perks.GetValueOrDefault("basalt_armor");
+        bool crit = _rng.Next(100) < (_stats.Crit + Perks.GetValueOrDefault("vampirism") * 6 + echoLv * 5);
+        float critMult = _stats.CritMult + echoLv * 0.15f;
+        float bonus = 1f;
+        if (midasLv > 0) bonus += Math.Min(0.6f, (_combo / 10) * 0.01f * midasLv);
+        if (basaltLv > 0 && _maxHp > 0f) bonus += (1f - _hp / _maxHp) * 0.12f * basaltLv;
+        return (Math.Max(1, (int)MathF.Round(_stats.Dmg * mult * bonus * (crit ? critMult : 1f))), crit);
     }
 
     private Enemy? FindNearest(float range)
@@ -655,10 +717,14 @@ public sealed partial class BattleArena : Control
     private void DamageEnemy(Enemy e, (int Dmg, bool IsCrit) hit, Vector2 knock)
     {
         if (e.Dead) return;
-        e.Hp -= hit.Dmg; e.HitFlash = 0.09f; e.Knock += knock * e.KbResist;
-        AddFloater(e.Pos + new Vector2((float)(_rng.NextDouble() - 0.5) * 14f, -e.Size * 0.45f), hit.Dmg.ToString(), hit.IsCrit ? Color.FromHtml("#FFE14D") : Colors.White);
-        int ls = _stats.Lifesteal + Perks.GetValueOrDefault("vampirism") * 4;
-        if (ls > 0 && _hp < _maxHp) _hp = Math.Min(_maxHp, _hp + Math.Max(1, hit.Dmg * ls / 100f));
+        int soulLv = Perks.GetValueOrDefault("soul_harvest");
+        int dmg = hit.Dmg;
+        if (soulLv > 0 && e.Hp / Math.Max(1f, e.MaxHp) < 0.30f)
+            dmg = (int)MathF.Round(dmg * (e.BossKind != null ? 1.15f : 1.35f));
+        e.Hp -= dmg; e.HitFlash = 0.09f; e.Knock += knock * e.KbResist;
+        AddFloater(e.Pos + new Vector2((float)(_rng.NextDouble() - 0.5) * 14f, -e.Size * 0.45f), dmg.ToString(), hit.IsCrit ? Color.FromHtml("#FFE14D") : Colors.White);
+        int ls = _stats.Lifesteal + Perks.GetValueOrDefault("vampirism") * 4 + soulLv * 3;
+        if (ls > 0 && _hp < _maxHp) _hp = Math.Min(_maxHp, _hp + Math.Max(1, dmg * ls / 100f));
         if (e.BossKind != null && !e.Enraged && e.Hp > 0 && e.Hp <= e.MaxHp * 0.6f)
         {
             e.Enraged = true; e.Speed *= 1.28f; _audio.BossHorn(); _shake = 9f;
@@ -675,13 +741,14 @@ public sealed partial class BattleArena : Control
         e.Dead = true; _runKills++; _combo++; _maxComboRun = Math.Max(_maxComboRun, _combo); _comboTimer = 2.6f;
         if (_furyTimer <= 0f)
         {
-            _fury = Math.Min(100f, _fury + (e.BossKind != null ? 28f : e.EliteAffix != null ? 16f : 3.2f));
+            float soulFuryMult = 1f + Perks.GetValueOrDefault("soul_harvest") * 0.25f;
+            _fury = Math.Min(100f, _fury + (e.BossKind != null ? 28f : e.EliteAffix != null ? 16f : 3.2f) * soulFuryMult);
             if (_fury >= 100f) { _furyTimer = 5.5f; _audio.Fury(); ShowBanner("🔥 ЯРОСТЬ! ×1.8 АТАКА!", 2.2f); }
         }
         _audio.Hit();
         for (int i = 0; i < (e.BossKind != null ? 22 : 7); i++) AddParticle(e.Pos, e.EliteAffix != null ? e.EliteColor : Color.FromHtml("#FFD43B"), e.BossKind != null ? 2f : 1.1f);
         _drops.Add(new Drop { Kind = "xp", Pos = e.Pos, Val = e.Xp });
-        float emM = _stats.EmeraldMult * (_furyTimer > 0f ? 1.5f : 1f);
+        float emM = _stats.EmeraldMult * (_furyTimer > 0f ? 1.5f : 1f) * (1f + Perks.GetValueOrDefault("midas_touch") * 0.15f);
         if (e.BossKind != null || e.EliteAffix != null || _rng.NextDouble() < 0.36)
             _drops.Add(new Drop { Kind = "emerald", Pos = e.Pos + new Vector2(6, 0), Val = Math.Max(1, (int)MathF.Round(e.Em * emM)) });
         if (e.BossKind != null || e.EliteAffix != null || _rng.NextDouble() < 0.2)
@@ -703,7 +770,8 @@ public sealed partial class BattleArena : Control
             _lootCases[cid] = _lootCases.GetValueOrDefault(cid) + 1;
             if (_diff.Id == "heroic" && _rng.NextDouble() < 0.4)
             {
-                string bonus = _stage.Id == "nether" ? "mythic" : _stage.Id == "frost" ? "diamond" : "iron";
+                int idx = GameConfig.GetStageIndex(_stage.Id);
+                string bonus = idx >= 6 ? "mythic" : idx >= 2 ? "diamond" : "iron";
                 _lootCases[bonus] = _lootCases.GetValueOrDefault(bonus) + 1;
             }
             _audio.Victory(); FinishRun(true, false);
@@ -956,6 +1024,373 @@ public sealed partial class BattleArena : Control
                 _tnts.RemoveAt(i);
             }
         }
+
+        UpdateDynamicAbilities(dt);
+    }
+
+    private void ApplyStatus(Enemy e, StatusKind status, Vector2 fromPos)
+    {
+        if (e.Dead || status == StatusKind.None) return;
+        switch (status)
+        {
+            case StatusKind.Slow: e.SlowTimer = MathF.Max(e.SlowTimer, 2.2f); break;
+            case StatusKind.Freeze: e.FreezeTimer = MathF.Max(e.FreezeTimer, 1.5f); break;
+            case StatusKind.Stun: e.StunTimer = MathF.Max(e.StunTimer, e.BossKind != null ? 0.35f : 0.75f); break;
+            case StatusKind.Burn: e.BurnTimer = MathF.Max(e.BurnTimer, 3.0f); break;
+            case StatusKind.Poison: e.PoisonTimer = MathF.Max(e.PoisonTimer, 3.6f); break;
+            case StatusKind.Push:
+                Vector2 outDir = e.Pos - fromPos;
+                if (outDir.LengthSquared() > 0.01f) e.Knock += outDir.Normalized() * 210f * e.KbResist;
+                break;
+            case StatusKind.Pull:
+                Vector2 inDir = fromPos - e.Pos;
+                if (inDir.LengthSquared() > 0.01f) e.Pos += inDir.Normalized() * MathF.Min(inDir.Length(), 42f) * MathF.Max(0.25f, e.KbResist);
+                break;
+        }
+    }
+
+    private void FireCactusThorns()
+    {
+        int lv = Perks.GetValueOrDefault("cactus_thorns");
+        if (lv <= 0) return;
+        int cnt = 8 + lv * 2;
+        for (int i = 0; i < cnt; i++)
+        {
+            float a = i * MathF.Tau / cnt;
+            _projs.Add(new Proj
+            {
+                Pos = _heroPos,
+                Vel = Vector2.FromAngle(a) * 340f,
+                Ang = a,
+                DmgMult = 0.95f + (lv - 1) * 0.24f,
+                Life = 0.75f,
+                Pierce = 1,
+                Col = Color.FromHtml("#4ADE80"),
+                Status = StatusKind.Push,
+            });
+        }
+        _audio.Bow();
+    }
+
+    private void UpdateDynamicAbilities(float dt)
+    {
+        float cdrMult = Math.Max(0.45f, 1f - Perks.GetValueOrDefault("crystal_echo") * 0.08f);
+        float furyRate = _furyTimer > 0f ? 1.35f : 1f;
+
+        // Passive HP regeneration (regen_spores)
+        int regLv = Perks.GetValueOrDefault("regen_spores");
+        if (regLv > 0 && _hp > 0f && _hp < _maxHp)
+        {
+            _regenAcc += dt;
+            if (_regenAcc >= 1.0f)
+            {
+                _regenAcc -= 1.0f;
+                float heal = _maxHp * (0.015f + regLv * 0.006f);
+                _hp = MathF.Min(_maxHp, _hp + heal);
+                AddFloater(_heroPos + new Vector2(0, -24), $"+{(int)MathF.Ceiling(heal)}", Color.FromHtml("#4ADE80"));
+            }
+        }
+
+        // Orbit hit cooldown decay
+        if (_orbitHitCds.Count > 0)
+        {
+            foreach (var k in _orbitHitCds.Keys.ToList())
+            {
+                float v = _orbitHitCds[k] - dt;
+                if (v <= 0f) _orbitHitCds.Remove(k);
+                else _orbitHitCds[k] = v;
+            }
+        }
+
+        foreach (var (id, lv) in Perks)
+        {
+            if (lv <= 0) continue;
+            var perk = Array.Find(GameConfig.Perks, p => p.Id == id);
+            var spec = perk?.Spec;
+            if (spec == null || spec.Archetype is AbilityArchetype.Legacy or AbilityArchetype.ReactiveProc or AbilityArchetype.TacticalPassive)
+                continue;
+
+            var pCol = Color.FromHtml(spec.PrimaryHex);
+            var aCol = Color.FromHtml(spec.AccentHex);
+            float dmgMult = spec.BaseDmg + (lv - 1) * spec.DmgStep;
+            int cnt = spec.BaseCount + (spec.CountPer2Lv > 0 ? ((lv - 1) / 2) * spec.CountPer2Lv : 0);
+
+            if (spec.Archetype == AbilityArchetype.OrbitRing)
+            {
+                float rad = spec.RangeOrRad + lv * 4f;
+                float baseAng = _t * 3.1f + (id.Length * 0.7f);
+                for (int i = 0; i < cnt; i++)
+                {
+                    float a = baseAng + i * MathF.Tau / cnt;
+                    Vector2 op = _heroPos + Vector2.FromAngle(a) * rad;
+                    if (lv >= 3 || id == "crystal_orbs") _eProjs.RemoveAll(ep => ep.Pos.DistanceTo(op) < 22f);
+                    foreach (var e in _enemies)
+                    {
+                        if (e.Dead || e.Pos.DistanceTo(op) > e.Size * 0.5f + 16f) continue;
+                        string key = $"{id}_{e.GetHashCode()}";
+                        if (_orbitHitCds.ContainsKey(key)) continue;
+                        DamageEnemy(e, RollDmg(dmgMult), Vector2.FromAngle(a) * 65f);
+                        ApplyStatus(e, spec.Status, _heroPos);
+                        _orbitHitCds[key] = 0.36f;
+                    }
+                }
+                continue;
+            }
+
+            float cdLeft = _skillCds.GetValueOrDefault(id, 0.25f) - dt * furyRate;
+            if (cdLeft > 0f) { _skillCds[id] = cdLeft; continue; }
+
+            float nextCd = Math.Max(0.32f, (spec.BaseCd - (lv - 1) * spec.CdStep) * cdrMult);
+            _skillCds[id] = nextCd;
+
+            switch (spec.Archetype)
+            {
+                case AbilityArchetype.ProjectileVolley:
+                {
+                    var tar = FindNearest(spec.RangeOrRad);
+                    if (tar == null) { _skillCds[id] = 0.15f; break; }
+                    float baseAng = (tar.Pos - _heroPos).Angle();
+                    for (int i = 0; i < cnt; i++)
+                    {
+                        float a = baseAng + (i - (cnt - 1) / 2f) * 0.16f;
+                        _projs.Add(new Proj
+                        {
+                            Pos = _heroPos,
+                            Vel = Vector2.FromAngle(a) * 430f,
+                            Ang = a,
+                            DmgMult = dmgMult,
+                            Life = 1.45f,
+                            Pierce = spec.Pierce,
+                            Col = pCol,
+                            Big = spec.Pierce >= 3,
+                            Homing = id == "shulker_bolts",
+                            Status = spec.Status,
+                        });
+                    }
+                    _audio.Bow();
+                    break;
+                }
+                case AbilityArchetype.BoomerangArc:
+                {
+                    var tar = FindNearest(spec.RangeOrRad + 120f);
+                    float baseAng = tar != null ? (tar.Pos - _heroPos).Angle() : _heroFacing.Angle();
+                    for (int i = 0; i < cnt; i++)
+                    {
+                        float a = baseAng + (i - (cnt - 1) / 2f) * 0.36f;
+                        _boomerangs.Add(new Boomerang
+                        {
+                            Pos = _heroPos,
+                            Dir = Vector2.FromAngle(a),
+                            Speed = 370f,
+                            Timer = 0.58f,
+                            MaxTimer = 0.58f,
+                            DmgMult = dmgMult,
+                            Col = pCol,
+                            Accent = aCol,
+                            Status = spec.Status,
+                        });
+                    }
+                    _audio.Swing();
+                    break;
+                }
+                case AbilityArchetype.SkyStrike:
+                {
+                    var alive = _enemies.Where(e => !e.Dead).ToList();
+                    if (alive.Count == 0) { _skillCds[id] = 0.2f; break; }
+                    int hits = Math.Min(cnt, alive.Count);
+                    for (int i = 0; i < hits; i++)
+                    {
+                        var tgt = alive[_rng.Next(alive.Count)];
+                        Vector2 pos = tgt.Pos;
+                        _lightnings.Add(new LightningFx { Pos = pos, Life = 0.32f, Col = pCol });
+                        _rings.Add(new RingFx { Pos = pos, Radius = spec.RangeOrRad, Life = 0.34f, MaxLife = 0.34f, Col = aCol });
+                        foreach (var e in _enemies)
+                            if (!e.Dead && e.Pos.DistanceTo(pos) <= spec.RangeOrRad + e.Size * 0.4f)
+                            {
+                                DamageEnemy(e, RollDmg(dmgMult), Vector2.Zero);
+                                ApplyStatus(e, spec.Status, pos);
+                            }
+                        if (id == "gold_anvil")
+                            _drops.Add(new Drop { Kind = "emerald", Pos = pos, Val = Math.Max(2, (int)MathF.Round(4f * _stage.RewardScale)) });
+                    }
+                    _audio.Boom();
+                    break;
+                }
+                case AbilityArchetype.PulseNova:
+                {
+                    float rad = spec.RangeOrRad + lv * 10f;
+                    _rings.Add(new RingFx { Pos = _heroPos, Radius = rad, Life = 0.40f, MaxLife = 0.40f, Col = pCol });
+                    foreach (var e in _enemies)
+                        if (!e.Dead && e.Pos.DistanceTo(_heroPos) <= rad + e.Size * 0.4f)
+                        {
+                            DamageEnemy(e, RollDmg(dmgMult), Vector2.Zero);
+                            ApplyStatus(e, spec.Status, _heroPos);
+                        }
+                    _audio.Freeze();
+                    break;
+                }
+                case AbilityArchetype.GroundZone:
+                {
+                    var tar = FindNearest(320f);
+                    Vector2 pos = tar?.Pos ?? _heroPos + _heroFacing * 80f;
+                    _fHazards.Add(new FriendlyHazard
+                    {
+                        Pos = pos,
+                        Radius = spec.RangeOrRad + lv * 6f,
+                        Life = 3.8f + lv * 0.35f,
+                        TickCd = 0.1f,
+                        DmgMult = dmgMult,
+                        Col = new Color(pCol.R, pCol.G, pCol.B, 0.36f),
+                        Status = spec.Status,
+                    });
+                    _rings.Add(new RingFx { Pos = pos, Radius = spec.RangeOrRad, Life = 0.3f, MaxLife = 0.3f, Col = aCol });
+                    break;
+                }
+                case AbilityArchetype.ChainArc:
+                {
+                    var first = FindNearest(spec.RangeOrRad + 80f);
+                    if (first == null) { _skillCds[id] = 0.2f; break; }
+                    var chain = new ChainFx { Life = 0.26f, MaxLife = 0.26f, Col = pCol };
+                    chain.Points.Add(_heroPos);
+                    var visited = new HashSet<Enemy>();
+                    var cur = first;
+                    int maxJumps = cnt + 1;
+                    for (int j = 0; j < maxJumps && cur != null; j++)
+                    {
+                        visited.Add(cur);
+                        chain.Points.Add(cur.Pos);
+                        DamageEnemy(cur, RollDmg(dmgMult), Vector2.Zero);
+                        ApplyStatus(cur, spec.Status, _heroPos);
+                        cur = _enemies.Where(e => !e.Dead && !visited.Contains(e) && e.Pos.DistanceTo(cur.Pos) < spec.RangeOrRad)
+                            .OrderBy(e => e.Pos.DistanceTo(cur.Pos)).FirstOrDefault();
+                    }
+                    _chains.Add(chain);
+                    _audio.Crit();
+                    break;
+                }
+                case AbilityArchetype.TurretTotem:
+                {
+                    int maxTurrets = 1 + lv / 3;
+                    if (_turrets.Count(t => t.SkillId == id) >= maxTurrets) break;
+                    Vector2 pos = _heroPos + Vector2.FromAngle((float)(_rng.NextDouble() * MathF.Tau)) * 46f;
+                    _turrets.Add(new Turret
+                    {
+                        Pos = pos,
+                        Life = 13f + lv * 1.2f,
+                        MaxLife = 13f + lv * 1.2f,
+                        FireCd = 0.4f,
+                        Range = spec.RangeOrRad,
+                        DmgMult = dmgMult,
+                        Col = pCol,
+                        Accent = aCol,
+                        Status = spec.Status,
+                        SkillId = id,
+                    });
+                    _audio.Summon();
+                    break;
+                }
+                case AbilityArchetype.CompanionSummon:
+                {
+                    int maxAl = Math.Min(6, cnt + 1);
+                    if (_allies.Count >= maxAl + 3) break;
+                    _allies.Add(new Ally
+                    {
+                        Pos = _heroPos + Vector2.FromAngle((float)(_rng.NextDouble() * MathF.Tau)) * 36f,
+                        Life = 15f + lv * 1.5f,
+                        MaxLife = 15f + lv * 1.5f,
+                        DmgMult = dmgMult,
+                        Elite = lv >= 4,
+                        Tint = pCol,
+                    });
+                    _audio.Summon();
+                    break;
+                }
+                case AbilityArchetype.BeamSweep:
+                {
+                    var tar = FindNearest(spec.RangeOrRad);
+                    float ang = tar != null ? (tar.Pos - _heroPos).Angle() : _heroFacing.Angle();
+                    Vector2 start = _heroPos;
+                    Vector2 end = _heroPos + Vector2.FromAngle(ang) * spec.RangeOrRad;
+                    float width = 28f + lv * 4f;
+                    _beams.Add(new BeamFx { Start = start, End = end, Life = 0.28f, MaxLife = 0.28f, Width = width, Col = pCol, Accent = aCol });
+                    Vector2 ab = end - start;
+                    float abLenSq = Math.Max(1f, ab.LengthSquared());
+                    foreach (var e in _enemies)
+                    {
+                        if (e.Dead) continue;
+                        float t = Math.Clamp((e.Pos - start).Dot(ab) / abLenSq, 0f, 1f);
+                        Vector2 closest = start + ab * t;
+                        if (e.Pos.DistanceTo(closest) <= width * 0.5f + e.Size * 0.45f)
+                        {
+                            DamageEnemy(e, RollDmg(dmgMult), Vector2.FromAngle(ang) * 90f);
+                            ApplyStatus(e, spec.Status, start);
+                        }
+                    }
+                    _audio.Crit();
+                    break;
+                }
+            }
+        }
+
+        // Update Boomerangs
+        for (int i = _boomerangs.Count - 1; i >= 0; i--)
+        {
+            var bm = _boomerangs[i];
+            if (!bm.Returning)
+            {
+                bm.Timer -= dt;
+                bm.Pos += bm.Dir * bm.Speed * dt;
+                if (bm.Timer <= 0f) { bm.Returning = true; bm.Hits.Clear(); }
+            }
+            else
+            {
+                Vector2 toHero = _heroPos - bm.Pos;
+                float dist = toHero.Length();
+                if (dist < 26f) { _boomerangs.RemoveAt(i); continue; }
+                bm.Pos += (toHero / dist) * (bm.Speed * 1.18f) * dt;
+            }
+            foreach (var e in _enemies)
+            {
+                if (e.Dead || bm.Hits.Contains(e)) continue;
+                if (e.Pos.DistanceTo(bm.Pos) <= e.Size * 0.5f + 16f)
+                {
+                    bm.Hits.Add(e);
+                    DamageEnemy(e, RollDmg(bm.DmgMult), bm.Dir * 85f);
+                    ApplyStatus(e, bm.Status, bm.Pos);
+                }
+            }
+        }
+
+        // Update Turrets
+        for (int i = _turrets.Count - 1; i >= 0; i--)
+        {
+            var tr = _turrets[i];
+            tr.Life -= dt;
+            if (tr.Life <= 0f) { _turrets.RemoveAt(i); continue; }
+            tr.FireCd -= dt;
+            if (tr.FireCd <= 0f)
+            {
+                var best = _enemies.Where(e => !e.Dead && e.Pos.DistanceTo(tr.Pos) <= tr.Range)
+                    .OrderBy(e => e.Pos.DistanceTo(tr.Pos)).FirstOrDefault();
+                if (best != null)
+                {
+                    float a = (best.Pos - tr.Pos).Angle();
+                    _projs.Add(new Proj
+                    {
+                        Pos = tr.Pos,
+                        Vel = Vector2.FromAngle(a) * 390f,
+                        Ang = a,
+                        DmgMult = tr.DmgMult,
+                        Life = 1.2f,
+                        Pierce = tr.SkillId is "echo_turret" or "end_crystal" ? 2 : 1,
+                        Col = tr.Accent,
+                        Status = tr.Status,
+                    });
+                    tr.FireCd = 0.85f;
+                }
+                else tr.FireCd = 0.25f;
+            }
+        }
     }
 
     private void UpdateEvents(float dt)
@@ -1012,6 +1447,20 @@ public sealed partial class BattleArena : Control
             var e = _enemies[i];
             if (e.Dead) { _enemies.RemoveAt(i); continue; }
             e.HitFlash = Math.Max(0f, e.HitFlash - dt); e.PickCd = Math.Max(0f, e.PickCd - dt);
+            if (e.SlowTimer > 0f) e.SlowTimer -= dt;
+            if (e.BurnTimer > 0f || e.PoisonTimer > 0f)
+            {
+                if (e.BurnTimer > 0f) e.BurnTimer -= dt;
+                if (e.PoisonTimer > 0f) e.PoisonTimer -= dt;
+                e.DotTickCd -= dt;
+                if (e.DotTickCd <= 0f)
+                {
+                    e.DotTickCd = 0.5f;
+                    int dot = Math.Max(1, (int)MathF.Round(_stats.Dmg * 0.28f));
+                    DamageEnemy(e, (dot, false), Vector2.Zero);
+                    if (e.Dead) { _enemies.RemoveAt(i); continue; }
+                }
+            }
             if (e.StunTimer > 0f) { e.StunTimer -= dt; continue; }
             if (e.FreezeTimer > 0f) { e.FreezeTimer -= dt; continue; }
             e.Phase += dt * 7f;
@@ -1029,13 +1478,30 @@ public sealed partial class BattleArena : Control
                 e.Fuse -= dt;
                 if (e.Fuse <= 0f) { _audio.Boom(); if (dist < 92f) HurtHero(e.Dmg); e.Dead = true; _enemies.RemoveAt(i); continue; }
             }
-            else if (dist > ((e.Ranged || e.Witch) ? 175f : 18f)) e.Pos += dir * e.Speed * dt;
+            else if (dist > ((e.Ranged || e.Witch) ? 175f : 18f)) e.Pos += dir * (e.Speed * (e.SlowTimer > 0f ? 0.55f : 1f)) * dt;
 
             e.Pos += e.Knock * dt; e.Knock *= MathF.Pow(0.05f, dt);
 
             if (e.Ranged)
             {
-                if (e.AimTimer >= 0f) { e.AimTimer -= dt; if (e.AimTimer <= 0f) { _eProjs.Add(new EProj { Pos = e.Pos, Vel = Vector2.FromAngle(e.AimAng) * 235f, Dmg = (int)(e.Dmg * 0.85f), Life = 2.5f, Col = e.Type == "frost_skeleton" ? Color.FromHtml("#38BDF8") : Color.FromHtml("#FF9F1C") }); e.ShootCd = 2.4f; } }
+                if (e.AimTimer >= 0f)
+                {
+                    e.AimTimer -= dt;
+                    if (e.AimTimer <= 0f)
+                    {
+                        Color pCol = e.Type switch
+                        {
+                            "frost_skeleton" => Color.FromHtml("#38BDF8"),
+                            "guardian" or "elder_guardian" => Color.FromHtml("#22D3EE"),
+                            "drowned" => Color.FromHtml("#2DD4BF"),
+                            "evoker" or "arch_evoker" => Color.FromHtml("#A855F7"),
+                            "shulker" => Color.FromHtml("#E879F9"),
+                            _ => Color.FromHtml("#FF9F1C"),
+                        };
+                        _eProjs.Add(new EProj { Pos = e.Pos, Vel = Vector2.FromAngle(e.AimAng) * 235f, Dmg = (int)(e.Dmg * 0.85f), Life = 2.5f, Col = pCol });
+                        e.ShootCd = 2.4f;
+                    }
+                }
                 else { e.ShootCd -= dt; if (e.ShootCd <= 0f && dist < 350f) { e.AimTimer = 0.45f; e.AimAng = dir.Angle(); } }
             }
             if (e.BossKind != null)
@@ -1054,6 +1520,13 @@ public sealed partial class BattleArena : Control
     private void HurtHero(int raw)
     {
         if (_invuln > 0f || GodMode) return;
+        int agilLv = Perks.GetValueOrDefault("wild_agility");
+        if (agilLv > 0 && _rng.Next(100) < agilLv * 5)
+        {
+            _invuln = 0.25f;
+            AddFloater(_heroPos + new Vector2(0, -26), "УВОРОТ!", Color.FromHtml("#A3E635"));
+            return;
+        }
         if (_shieldCharges > 0)
         {
             _shieldCharges--; _shieldRegenCd = 0f; _invuln = 0.55f; _audio.ShieldBreak();
@@ -1063,17 +1536,45 @@ public sealed partial class BattleArena : Control
             foreach (var e in _enemies) if (!e.Dead && e.Pos.DistanceTo(_heroPos) <= rad) DamageEnemy(e, ((int)_stats.Dmg, false), (e.Pos - _heroPos).Normalized() * 180f);
             return;
         }
-        int dmg = Math.Max(2, (int)MathF.Round(raw - _stats.Armor * 0.5f));
+        float extraArmor = Perks.GetValueOrDefault("cactus_thorns") * 3f + Perks.GetValueOrDefault("totem_ward") * 4f + Perks.GetValueOrDefault("basalt_armor") * 5f;
+        int dmg = Math.Max(2, (int)MathF.Round(raw - (_stats.Armor + extraArmor) * 0.5f));
         _hp -= dmg; _invuln = 0.34f; _hitFlash = 0.16f; _shake = 5f; _audio.Hurt();
+        FireCactusThorns();
         AddFloater(_heroPos + new Vector2(0, -24), $"-{dmg}", Color.FromHtml("#FF6B6B"));
-        if (_hp <= 0f) { _hp = 0f; FinishRun(false, false); }
+        if (_hp <= 0f)
+        {
+            if (!_totemUsed && Perks.GetValueOrDefault("totem_ward") > 0)
+            {
+                _totemUsed = true;
+                _hp = _maxHp * 0.55f;
+                _invuln = 2.5f;
+                _shake = 9f;
+                _audio.Legendary();
+                _rings.Add(new RingFx { Pos = _heroPos, Radius = 190f, Life = 0.5f, MaxLife = 0.5f, Col = Color.FromHtml("#FFD43B") });
+                ShowBanner("✨ ТОТЕМ БЕССМЕРТИЯ СПАС ТЕБЯ!", 2.6f);
+                foreach (var e in _enemies) if (!e.Dead && e.Pos.DistanceTo(_heroPos) <= 190f) ApplyStatus(e, StatusKind.Push, _heroPos);
+                return;
+            }
+            _hp = 0f;
+            FinishRun(false, false);
+        }
     }
 
     private void UpdateProjectiles(float dt)
     {
         for (int i = _projs.Count - 1; i >= 0; i--)
         {
-            var p = _projs[i]; p.Life -= dt; p.Pos += p.Vel * dt;
+            var p = _projs[i]; p.Life -= dt;
+            if (p.Homing)
+            {
+                var best = _enemies.Where(e => !e.Dead && e.Pos.DistanceTo(p.Pos) < 280f).OrderBy(e => e.Pos.DistanceTo(p.Pos)).FirstOrDefault();
+                if (best != null)
+                {
+                    float spd = p.Vel.Length();
+                    p.Vel = p.Vel.Lerp((best.Pos - p.Pos).Normalized() * spd, Math.Min(1f, dt * 6f));
+                }
+            }
+            p.Pos += p.Vel * dt;
             if (p.Life <= 0f) { _projs.RemoveAt(i); continue; }
             foreach (var e in _enemies)
             {
@@ -1081,6 +1582,7 @@ public sealed partial class BattleArena : Control
                 if (e.Pos.DistanceTo(p.Pos) < e.Size * 0.48f + (p.Big ? 16f : 8f))
                 {
                     DamageEnemy(e, RollDmg(p.DmgMult), p.Vel * 0.12f);
+                    ApplyStatus(e, p.Status, p.Pos);
                     if (p.Pierce > 0) { p.Pierce--; p.Hits ??= new HashSet<Enemy>(); p.Hits.Add(e); }
                     else { _projs.RemoveAt(i); break; }
                 }
@@ -1106,7 +1608,16 @@ public sealed partial class BattleArena : Control
         {
             var h = _fHazards[i]; h.Life -= dt; h.TickCd -= dt;
             if (h.Life <= 0f) { _fHazards.RemoveAt(i); continue; }
-            if (h.TickCd <= 0f) { foreach (var e in _enemies) if (!e.Dead && e.Pos.DistanceTo(h.Pos) <= h.Radius) DamageEnemy(e, ((int)(_stats.Dmg * h.DmgMult), false), Vector2.Zero); h.TickCd = 0.5f; }
+            if (h.TickCd <= 0f)
+            {
+                foreach (var e in _enemies)
+                    if (!e.Dead && e.Pos.DistanceTo(h.Pos) <= h.Radius)
+                    {
+                        DamageEnemy(e, ((int)(_stats.Dmg * h.DmgMult), false), Vector2.Zero);
+                        ApplyStatus(e, h.Status, h.Pos);
+                    }
+                h.TickCd = 0.5f;
+            }
         }
         for (int i = _charges.Count - 1; i >= 0; i--)
         {
@@ -1165,6 +1676,8 @@ public sealed partial class BattleArena : Control
         for (int i = _slashes.Count - 1; i >= 0; i--) { _slashes[i].Life -= dt; if (_slashes[i].Life <= 0f) _slashes.RemoveAt(i); }
         for (int i = _rings.Count - 1; i >= 0; i--) { _rings[i].Life -= dt; if (_rings[i].Life <= 0f) _rings.RemoveAt(i); }
         for (int i = _lightnings.Count - 1; i >= 0; i--) { _lightnings[i].Life -= dt; if (_lightnings[i].Life <= 0f) _lightnings.RemoveAt(i); }
+        for (int i = _beams.Count - 1; i >= 0; i--) { _beams[i].Life -= dt; if (_beams[i].Life <= 0f) _beams.RemoveAt(i); }
+        for (int i = _chains.Count - 1; i >= 0; i--) { _chains[i].Life -= dt; if (_chains[i].Life <= 0f) _chains.RemoveAt(i); }
         for (int i = _particles.Count - 1; i >= 0; i--) { var p = _particles[i]; p.Life -= dt; p.Pos += p.Vel * dt; if (p.Life <= 0f) _particles.RemoveAt(i); }
         for (int i = _floaters.Count - 1; i >= 0; i--) { var f = _floaters[i]; f.Life -= dt; f.Pos += new Vector2(0, -38f * dt); if (f.Life <= 0f) _floaters.RemoveAt(i); }
     }
@@ -1204,7 +1717,7 @@ public sealed partial class BattleArena : Control
         DrawRect(new Rect2(-ArenaHalf, -ArenaHalf, ArenaHalf * 2, ArenaHalf * 2), Color.FromHtml("#5E3818"), false, 10f);
 
         foreach (var h in _hazards) DrawCircle(h.Pos, h.Radius, h.Col);
-        foreach (var h in _fHazards) DrawCircle(h.Pos, h.Radius, new Color(1f, 0.45f, 0.1f, 0.36f));
+        foreach (var h in _fHazards) { DrawCircle(h.Pos, h.Radius, h.Col); DrawArc(h.Pos, h.Radius, 0, MathF.Tau, 24, new Color(h.Col.R, h.Col.G, h.Col.B, 0.78f), 2.5f); }
         foreach (var tg in _telegraphs) { DrawCircle(tg.Pos, tg.Radius, new Color(1, 0.25f, 0.2f, 0.25f)); DrawArc(tg.Pos, tg.Radius * (1f - tg.Timer / tg.MaxTimer), 0, MathF.Tau, 24, Color.FromHtml("#FF3B30"), 3f); }
         foreach (var cl in _charges) { Vector2 end = cl.Pos + Vector2.FromAngle(cl.Ang) * cl.Len; DrawLine(cl.Pos, end, new Color(1f, 0.2f, 0.2f, 0.55f), 44f); }
         foreach (var r in _rings) DrawArc(r.Pos, r.Radius * (1f - r.Life / r.MaxLife * 0.2f), 0, MathF.Tau, 28, new Color(r.Col, r.Life / r.MaxLife), 8f);
@@ -1246,8 +1759,39 @@ public sealed partial class BattleArena : Control
 
         foreach (var al in _allies)
         {
-            DrawArc(al.Pos + new Vector2(0, 10), 14f, 0, MathF.Tau, 16, al.Elite ? Color.FromHtml("#FFD43B") : Color.FromHtml("#38BDF8"), 2f);
-            DrawTextureRect(PixelArtFactory.Get("ally_minion"), new Rect2(al.Pos - new Vector2(18, 18), new Vector2(36, 36)), false);
+            DrawArc(al.Pos + new Vector2(0, 10), 14f, 0, MathF.Tau, 16, al.Elite ? Color.FromHtml("#FFD43B") : al.Tint == Colors.White ? Color.FromHtml("#38BDF8") : al.Tint, 2f);
+            DrawTextureRect(PixelArtFactory.Get("ally_minion"), new Rect2(al.Pos - new Vector2(18, 18), new Vector2(36, 36)), false, al.Tint);
+        }
+        // New dynamic Turrets
+        foreach (var tr in _turrets)
+        {
+            DrawArc(tr.Pos, 18f, 0, MathF.Tau, 16, tr.Accent, 2f);
+            DrawRect(new Rect2(tr.Pos - new Vector2(11, 11), new Vector2(22, 22)), tr.Col);
+            DrawRect(new Rect2(tr.Pos - new Vector2(6, 6), new Vector2(12, 12)), tr.Accent);
+        }
+        // New dynamic OrbitRing abilities
+        foreach (var (id, lv) in Perks)
+        {
+            if (lv <= 0) continue;
+            var spec = Array.Find(GameConfig.Perks, p => p.Id == id)?.Spec;
+            if (spec == null || spec.Archetype != AbilityArchetype.OrbitRing) continue;
+            int cnt = spec.BaseCount + (spec.CountPer2Lv > 0 ? ((lv - 1) / 2) * spec.CountPer2Lv : 0);
+            float rad = spec.RangeOrRad + lv * 4f;
+            float baseAng = _t * 3.1f + (id.Length * 0.7f);
+            var pCol = Color.FromHtml(spec.PrimaryHex);
+            var aCol = Color.FromHtml(spec.AccentHex);
+            for (int i = 0; i < cnt; i++)
+            {
+                Vector2 op = _heroPos + Vector2.FromAngle(baseAng + i * MathF.Tau / cnt) * rad;
+                DrawCircle(op, 11f, pCol);
+                DrawCircle(op, 6f, aCol);
+            }
+        }
+        // New dynamic Boomerangs
+        foreach (var bm in _boomerangs)
+        {
+            DrawArc(bm.Pos, 13f, _t * 14f, _t * 14f + MathF.PI * 1.4f, 12, bm.Col, 6f);
+            DrawCircle(bm.Pos, 5f, bm.Accent);
         }
         foreach (var c in _comets)
         {
@@ -1268,6 +1812,18 @@ public sealed partial class BattleArena : Control
 
         foreach (var sl in _slashes) DrawArc(sl.Pos, sl.Reach * 0.8f, sl.Ang - sl.Arc, sl.Ang + sl.Arc, 20, new Color(sl.Col, sl.Life / sl.MaxLife), 10f);
         foreach (var ln in _lightnings) DrawLine(ln.Pos + new Vector2(-8, -200), ln.Pos, ln.Col, 6f);
+        foreach (var b in _beams)
+        {
+            float alpha = Math.Clamp(b.Life / b.MaxLife, 0f, 1f);
+            DrawLine(b.Start, b.End, new Color(b.Col, alpha * 0.8f), b.Width);
+            DrawLine(b.Start, b.End, new Color(b.Accent, alpha), b.Width * 0.42f);
+        }
+        foreach (var ch in _chains)
+        {
+            float alpha = Math.Clamp(ch.Life / ch.MaxLife, 0f, 1f);
+            for (int i = 0; i < ch.Points.Count - 1; i++)
+                DrawLine(ch.Points[i], ch.Points[i + 1], new Color(ch.Col, alpha), 4f);
+        }
         foreach (var p in _projs) DrawCircle(p.Pos, p.Big ? 10f : 5f, p.Col);
         foreach (var ep in _eProjs) DrawCircle(ep.Pos, 6f, ep.Col);
         foreach (var p in _particles) DrawRect(new Rect2(p.Pos - new Vector2(p.Size / 2, p.Size / 2), new Vector2(p.Size, p.Size)), p.Col);

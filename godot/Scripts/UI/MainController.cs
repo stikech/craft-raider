@@ -63,6 +63,8 @@ public sealed partial class MainController : Control
 
     private double _passiveAcc;
     private int _verTaps;
+    private int _caseAnimSeq;
+    private readonly Random _rng = new();
 
     public override void _Ready()
     {
@@ -434,12 +436,14 @@ public sealed partial class MainController : Control
         bot.OffsetTop = -110;
         _battleOverlay.AddChild(bot);
 
-        var br = new HBoxContainer();
-        _bSkills = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill }; _bSkills.AddThemeConstantOverride("separation", 4);
+        var br = new HBoxContainer(); br.AddThemeConstantOverride("separation", 6);
+        var skillScroll = new ScrollContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, VerticalScrollMode = ScrollContainer.ScrollMode.Disabled, CustomMinimumSize = new Vector2(0, 40) };
+        _bSkills = new HBoxContainer(); _bSkills.AddThemeConstantOverride("separation", 4);
+        skillScroll.AddChild(_bSkills);
         _bDashBtn = PixelTheme.MakeBtn("⚡\nРЫВОК", PixelTheme.Diamond, Colors.White, 12, 62);
         _bDashBtn.CustomMinimumSize = new Vector2(68, 62);
         _bDashBtn.Pressed += () => _battle.TriggerDash();
-        br.AddChild(_bSkills); br.AddChild(_bDashBtn);
+        br.AddChild(skillScroll); br.AddChild(_bDashBtn);
         bot.AddChild(br);
 
         _bHpBar = new ProgressBar { MaxValue = 100, ShowPercentage = false, CustomMinimumSize = new Vector2(0, 22) };
@@ -456,9 +460,16 @@ public sealed partial class MainController : Control
         dim.SetAnchorsPreset(LayoutPreset.FullRect);
         _modalRoot.AddChild(dim);
 
+        var margin = new MarginContainer();
+        margin.SetAnchorsPreset(LayoutPreset.FullRect);
+        margin.AddThemeConstantOverride("margin_left", 16);
+        margin.AddThemeConstantOverride("margin_right", 16);
+        margin.AddThemeConstantOverride("margin_top", 56);
+        margin.AddThemeConstantOverride("margin_bottom", 56);
+        _modalRoot.AddChild(margin);
+
         var center = new CenterContainer();
-        center.SetAnchorsPreset(LayoutPreset.FullRect);
-        _modalRoot.AddChild(center);
+        margin.AddChild(center);
 
         var card = PixelTheme.MakeCard(PixelTheme.Cream, PixelTheme.WoodOut, 12);
         card.CustomMinimumSize = new Vector2(360, 0);
@@ -471,7 +482,7 @@ public sealed partial class MainController : Control
         head.AddChild(_modalTitle); head.AddChild(closeBtn);
         outer.AddChild(head);
 
-        var scroll = new ScrollContainer { CustomMinimumSize = new Vector2(336, 0), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        var scroll = new ScrollContainer { CustomMinimumSize = new Vector2(336, 420), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         _modalBody = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         _modalBody.AddThemeConstantOverride("separation", 6);
         scroll.AddChild(_modalBody);
@@ -484,6 +495,7 @@ public sealed partial class MainController : Control
 
     private void OpenModal(string title)
     {
+        _caseAnimSeq++;
         ClearChildren(_modalBody);
         _modalTitle.Text = title;
         _modalRoot.Visible = true;
@@ -491,6 +503,7 @@ public sealed partial class MainController : Control
 
     private void CloseModal()
     {
+        _caseAnimSeq++;
         if (_mgArena != null) { _mgArena.StopAndBank(); _mgArena = null; }
         _modalRoot.Visible = false;
         if (_battle.Running && _battle.Paused && _battleOverlay.Visible) _battle.SetPaused(false);
@@ -693,6 +706,7 @@ public sealed partial class MainController : Control
     {
         _battleOverlay.Visible = true;
         _bSpeedBtn.Text = "1x";
+        _audio.PlayBattleMusic();
         _battle.StartBattle(_store, _audio, stage, _store.GetStageProgress(stage.Id));
     }
 
@@ -730,7 +744,7 @@ public sealed partial class MainController : Control
 
     private void OpenStagesModal()
     {
-        OpenModal("Карты (6 мин)");
+        OpenModal($"Карты ({GameConfig.Stages.Length} уровней • 6 мин)");
         var diffRow = new HBoxContainer(); diffRow.AddThemeConstantOverride("separation", 6);
         var bNorm = PixelTheme.MakeBtn("Обычный ×1", _store.State.Difficulty == "normal" ? PixelTheme.Emerald : PixelTheme.Cream, _store.State.Difficulty == "normal" ? Colors.White : PixelTheme.WoodOut, 12, 34);
         var bHero = PixelTheme.MakeBtn("🔥 Героический ×1.65", _store.State.Difficulty == "heroic" ? PixelTheme.Danger : PixelTheme.Cream, _store.State.Difficulty == "heroic" ? Colors.White : PixelTheme.WoodOut, 12, 34);
@@ -739,16 +753,23 @@ public sealed partial class MainController : Control
         bHero.Pressed += () => { _store.SetDifficulty("heroic"); OpenStagesModal(); };
         diffRow.AddChild(bNorm); diffRow.AddChild(bHero); _modalBody.AddChild(diffRow);
 
-        foreach (var st in GameConfig.Stages)
+        for (int idx = 0; idx < GameConfig.Stages.Length; idx++)
         {
+            var st = GameConfig.Stages[idx];
             bool unl = _store.IsStageUnlocked(st.Id);
             bool sel = _store.State.SelectedStageId == st.Id;
+            var stagePerks = GameConfig.GetStagePerks(st.Id);
             var card = PixelTheme.MakeCard(PixelTheme.Cream);
             var r = new HBoxContainer(); r.AddThemeConstantOverride("separation", 8);
             var sw = new ColorRect { Color = st.Swatch, CustomMinimumSize = new Vector2(34, 34) };
             var info = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-            info.AddChild(PixelTheme.MakeLabel(st.Name, 13));
-            info.AddChild(PixelTheme.MakeLabel(unl ? $"06:00 • {st.Desc}" : $"Нужна База Ур.{st.UnlockBaseLv}", 10, unl ? Color.FromHtml("#6C5239") : Color.FromHtml("#B71C1C")));
+            info.AddChild(PixelTheme.MakeLabel($"#{idx + 1} {st.Name}", 13));
+            info.AddChild(PixelTheme.MakeLabel(unl ? $"06:00 • {st.Desc}" : $"Нужна База Ур.{st.UnlockBaseLv} или пройти прошлую", 10, unl ? Color.FromHtml("#6C5239") : Color.FromHtml("#B71C1C")));
+            if (stagePerks.Length > 0)
+            {
+                string perkNames = string.Join(", ", stagePerks.Select(p => p.Name));
+                info.AddChild(PixelTheme.MakeLabel($"✨ 5 способн.: {perkNames}", 9, Color.FromHtml("#6D28D9")));
+            }
             var btn = PixelTheme.MakeBtn(sel ? "Выбрано" : unl ? "Выбрать" : "Закрыто", sel ? PixelTheme.Gold : PixelTheme.Emerald, sel ? PixelTheme.WoodOut : Colors.White, 11, 34);
             btn.Disabled = !unl; btn.Pressed += () => { _store.SelectStage(st.Id); CloseModal(); };
             r.AddChild(sw); r.AddChild(info); r.AddChild(btn); card.AddChild(r); _modalBody.AddChild(card);
@@ -794,7 +815,7 @@ public sealed partial class MainController : Control
             _modalBody.AddChild(nb);
         }
         var back = PixelTheme.MakeBtn("На базу и прокачаться", PixelTheme.Oak, Colors.White, 13, 40);
-        back.Pressed += () => { _modalRoot.Visible = false; _battleOverlay.Visible = false; RefreshAll(); };
+        back.Pressed += () => { _modalRoot.Visible = false; _battleOverlay.Visible = false; _audio.PlayMenuMusic(); RefreshAll(); };
         _modalBody.AddChild(back);
     }
 
@@ -802,30 +823,84 @@ public sealed partial class MainController : Control
     {
         var res = _store.OpenCase(caseId, useFree);
         if (res == null) { ShowToast("Не хватает изумрудов!"); return; }
-        var rDef = GameConfig.Rarities[res.Item.Tier];
-        var sDef = GameConfig.Slots[res.Item.Slot];
-        var pas = GameConfig.GetPassiveBonus(res.Item.Slot, res.Item.Tier);
-        if (res.Item.Tier >= 3) _audio.Legendary(); else _audio.Chest();
 
         OpenModal(res.CaseDef.Name);
-        var card = PixelTheme.MakeCard(rDef.Bg, rDef.Frame, 12);
-        var cv = new VBoxContainer(); cv.AddThemeConstantOverride("separation", 6);
-        var tr = new TextureRect { Texture = PixelArtFactory.GetItem(res.Item.Slot, res.Item.Tier), CustomMinimumSize = new Vector2(68, 68), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, TextureFilter = CanvasItem.TextureFilterEnum.Nearest };
-        cv.AddChild(tr);
-        cv.AddChild(PixelTheme.MakeLabel(rDef.Rarity, 13, rDef.Frame, HorizontalAlignment.Center));
-        cv.AddChild(PixelTheme.MakeLabel($"{GameConfig.GetTierLabel(res.Item.Tier, res.Item.Slot)} {sDef.Label}", 16, null, HorizontalAlignment.Center));
-        cv.AddChild(PixelTheme.MakeLabel($"+{_store.GetItemStatValue(res.Item)} {sDef.StatLabel}{(res.AutoEquipped ? " • Надето!" : "")}", 13, Color.FromHtml("#167A34"), HorizontalAlignment.Center));
-        if (pas != null) cv.AddChild(PixelTheme.MakeLabel(pas.Label, 12, Color.FromHtml("#7C3AED"), HorizontalAlignment.Center));
-        cv.AddChild(PixelTheme.MakeLabel($"+{res.BonusOre} руды{(res.BonusTicket > 0 ? " • +1 билет!" : "")}", 11, Color.FromHtml("#6C5239"), HorizontalAlignment.Center));
-        card.AddChild(cv); _modalBody.AddChild(card);
+        int seq = _caseAnimSeq;
+        _audio.CaseLatch();
 
-        var again = PixelTheme.MakeBtn("Открыть ещё", PixelTheme.Gold, PixelTheme.WoodOut, 13, 38);
-        bool hasFree = _store.State.FreeCases.GetValueOrDefault(caseId) > 0;
-        again.Disabled = !hasFree && _store.State.Emeralds < res.CaseDef.Price;
-        again.Pressed += () => OpenCaseModal(caseId, hasFree);
-        var ok = PixelTheme.MakeBtn("Забрать", PixelTheme.Emerald, Colors.White, 13, 38);
-        ok.Pressed += CloseModal;
-        _modalBody.AddChild(again); _modalBody.AddChild(ok);
+        var spinCard = PixelTheme.MakeCard(res.CaseDef.Bg, PixelTheme.WoodOut, 12);
+        var spinBox = new VBoxContainer(); spinBox.AddThemeConstantOverride("separation", 6);
+        var spinIcon = new TextureRect
+        {
+            Texture = PixelArtFactory.Get(res.CaseDef.Icon),
+            CustomMinimumSize = new Vector2(72, 72),
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+            TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
+        };
+        var spinLbl = PixelTheme.MakeLabel("Открываем кейс...", 14, PixelTheme.WoodOut, HorizontalAlignment.Center);
+        spinBox.AddChild(spinIcon);
+        spinBox.AddChild(spinLbl);
+        spinCard.AddChild(spinBox);
+        _modalBody.AddChild(spinCard);
+
+        bool revealed = false;
+        void ShowReveal()
+        {
+            if (revealed || seq != _caseAnimSeq) return;
+            revealed = true;
+            _audio.CaseReveal(res.Item.Tier);
+            ClearChildren(_modalBody);
+
+            var rDef = GameConfig.Rarities[res.Item.Tier];
+            var sDef = GameConfig.Slots[res.Item.Slot];
+            var pas = GameConfig.GetPassiveBonus(res.Item.Slot, res.Item.Tier);
+
+            var card = PixelTheme.MakeCard(rDef.Bg, rDef.Frame, 12);
+            var cv = new VBoxContainer(); cv.AddThemeConstantOverride("separation", 6);
+            var tr = new TextureRect { Texture = PixelArtFactory.GetItem(res.Item.Slot, res.Item.Tier), CustomMinimumSize = new Vector2(72, 72), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, TextureFilter = CanvasItem.TextureFilterEnum.Nearest };
+            cv.AddChild(tr);
+            cv.AddChild(PixelTheme.MakeLabel(rDef.Rarity, 14, rDef.Frame, HorizontalAlignment.Center));
+            cv.AddChild(PixelTheme.MakeLabel($"{GameConfig.GetTierLabel(res.Item.Tier, res.Item.Slot)} {sDef.Label}", 16, null, HorizontalAlignment.Center));
+            cv.AddChild(PixelTheme.MakeLabel($"+{_store.GetItemStatValue(res.Item)} {sDef.StatLabel}{(res.AutoEquipped ? " • Надето!" : "")}", 13, Color.FromHtml("#167A34"), HorizontalAlignment.Center));
+            if (pas != null) cv.AddChild(PixelTheme.MakeLabel(pas.Label, 12, Color.FromHtml("#7C3AED"), HorizontalAlignment.Center));
+            cv.AddChild(PixelTheme.MakeLabel($"+{res.BonusOre} руды{(res.BonusTicket > 0 ? " • +1 билет!" : "")}", 11, Color.FromHtml("#6C5239"), HorizontalAlignment.Center));
+            card.AddChild(cv); _modalBody.AddChild(card);
+
+            var again = PixelTheme.MakeBtn("Открыть ещё", PixelTheme.Gold, PixelTheme.WoodOut, 13, 38);
+            bool hasFree = _store.State.FreeCases.GetValueOrDefault(caseId) > 0;
+            again.Disabled = !hasFree && _store.State.Emeralds < res.CaseDef.Price;
+            again.Pressed += () => OpenCaseModal(caseId, hasFree);
+            var ok = PixelTheme.MakeBtn("Забрать", PixelTheme.Emerald, Colors.White, 13, 38);
+            ok.Pressed += CloseModal;
+            _modalBody.AddChild(again); _modalBody.AddChild(ok);
+        }
+
+        var skipBtn = PixelTheme.MakeBtn("Пропустить", PixelTheme.Oak, Colors.White, 12, 34);
+        skipBtn.Pressed += ShowReveal;
+        _modalBody.AddChild(skipBtn);
+
+        // Escalating roulette spin (~0.85s) with case tick SFX
+        float[] delays = { 0.08f, 0.16f, 0.24f, 0.33f, 0.43f, 0.54f, 0.67f, 0.82f };
+        for (int s = 0; s < delays.Length; s++)
+        {
+            int step = s;
+            var timer = GetTree().CreateTimer(delays[s]);
+            timer.Timeout += () =>
+            {
+                if (revealed || seq != _caseAnimSeq) return;
+                int randTier = _rng.Next(GameConfig.Rarities.Length);
+                string randSlot = GameConfig.SlotOrder[_rng.Next(GameConfig.SlotOrder.Length)];
+                var rDef = GameConfig.Rarities[randTier];
+                spinIcon.Texture = PixelArtFactory.GetItem(randSlot, randTier);
+                spinLbl.Text = $"{rDef.Rarity}...";
+                spinLbl.AddThemeColorOverride("font_color", rDef.Frame);
+                spinCard.AddThemeStyleboxOverride("panel", PixelTheme.Box(rDef.Bg, rDef.Frame, 3, 8, 12, 12));
+                _audio.CaseTick(step);
+            };
+        }
+        var revealTimer = GetTree().CreateTimer(0.95f);
+        revealTimer.Timeout += ShowReveal;
     }
 
     private void OpenOfflineModal(OfflineReport r)
@@ -881,17 +956,19 @@ public sealed partial class MainController : Control
             AddDev("❤ Фулл ОЗ", PixelTheme.Emerald, () => { _battle.DevFullHeal(); CloseModal(); });
             AddDev("💣 Убить всех", PixelTheme.Oak, () => { _battle.DevKillAll(); CloseModal(); });
             AddDev("★ Эволюция всех", PixelTheme.Diamond, () => { _battle.DevEvolveAll(); OpenDevModal(); });
+            AddDev("✨ 5 способн. карты", PixelTheme.Gold, () => { _battle.DevGrantStagePerks(); OpenDevModal(); });
             AddDev("⬆ +1 Ур. (перки)", PixelTheme.Emerald, () => { _modalRoot.Visible = false; _battle.DevForceLevelUp(1); });
             AddDev("⬆ +3 Ур.", PixelTheme.Emerald, () => { _battle.DevForceLevelUp(3); CloseModal(); });
             _modalBody.AddChild(g);
 
-            _modalBody.AddChild(PixelTheme.MakeLabel("Выдать способность (+1 Ур.):", 12));
-            var sg = new GridContainer { Columns = 3 };
+            _modalBody.AddChild(PixelTheme.MakeLabel($"Выдать способность ({GameConfig.Perks.Length} всего):", 12));
+            var sg = new GridContainer { Columns = 2 };
             sg.AddThemeConstantOverride("h_separation", 4); sg.AddThemeConstantOverride("v_separation", 4);
             foreach (var p in GameConfig.Perks)
             {
                 int lv = _battle.Perks.GetValueOrDefault(p.Id);
-                var sb = PixelTheme.MakeBtn($"{p.Name.Split(' ')[0]} ({(lv >= 6 ? "★" : lv)})", PixelTheme.Cream, PixelTheme.WoodOut, 10, 32);
+                var sb = PixelTheme.MakeBtn($"{p.Name} ({(lv >= 6 ? "★" : lv)})", p.StageId == _battle.Stage.Id ? Color.FromHtml("#EDE9FE") : PixelTheme.Cream, PixelTheme.WoodOut, 10, 32);
+                sb.Icon = PixelArtFactory.Get(p.Icon); sb.ExpandIcon = true;
                 sb.SizeFlagsHorizontal = SizeFlags.ExpandFill;
                 sb.Pressed += () => { _battle.DevGivePerk(p.Id); OpenDevModal(); };
                 sg.AddChild(sb);
@@ -903,7 +980,7 @@ public sealed partial class MainController : Control
             AddDev("+1000💎 +500⛏", PixelTheme.Emerald, () => { _store.DevAddResources(); ShowToast("DEV: +1000💎 +500⛏ +10🎫"); });
             AddDev("+2 всех кейсов", PixelTheme.Gold, () => { _store.DevAddAllCases(2); ShowToast("DEV: +2 всех кейсов"); });
             AddDev("База +1 Ур.", PixelTheme.Diamond, () => { _store.DevUpgradeKeep(false); });
-            AddDev("Макс. База 10", PixelTheme.Diamond, () => { _store.DevUpgradeKeep(true); });
+            AddDev("Макс. База 15", PixelTheme.Diamond, () => { _store.DevUpgradeKeep(true); });
             AddDev("Все карты", PixelTheme.Oak, () => { _store.DevUnlockAllStages(); });
             AddDev("Все питомцы", PixelTheme.Emerald, () => { _store.DevUnlockAllPets(); });
             AddDev("Мифик сет", PixelTheme.Gold, () => { _store.DevGrantMythicSet(); });
