@@ -112,6 +112,22 @@ class SoundEngine {
   questClaim() {
     [587, 784, 987, 1174].forEach((n, i) => this.tone(n, n, 0.11, 'triangle', 0.07, i * 0.065));
   }
+  shieldBreak() {
+    this.tone(620, 260, 0.16, 'triangle', 0.08);
+    this.tone(880, 440, 0.12, 'sine', 0.05, 0.02);
+  }
+  cometImpact() {
+    this.tone(180, 42, 0.34, 'sawtooth', 0.12);
+    this.tone(110, 35, 0.3, 'square', 0.08, 0.03);
+  }
+  freeze() {
+    this.tone(980, 1480, 0.12, 'sine', 0.06);
+    this.tone(1320, 780, 0.14, 'triangle', 0.05, 0.04);
+  }
+  summon() {
+    this.tone(330, 523, 0.12, 'triangle', 0.065);
+    this.tone(523, 659, 0.14, 'triangle', 0.06, 0.06);
+  }
 }
 
 export const sound = new SoundEngine();

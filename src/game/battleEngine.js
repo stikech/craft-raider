@@ -81,6 +81,10 @@ export class BattleEngine {
     };
 
     this.enemies = [];
+    this.allies = [];
+    this.comets = [];
+    this.thrownTnts = [];
+    this.friendlyHazards = [];
     this.drops = [];
     this.events = [];
     this.hazards = [];
@@ -94,22 +98,29 @@ export class BattleEngine {
     this.particles = [];
     this.floaters = [];
 
+    this.shieldCharges = this.perks.shield ? (this.perks.shield >= 6 ? 2 : 1) : 0;
+    this.shieldRegenCd = 0;
+
     this.props = this.generateProps();
 
     this.timers = {
-      spawn: 0.35,
+      spawn: 0.3,
       sword: 0.2,
       bow: 0.6,
-      lightning: 2.0,
+      lightning: 1.9,
       fire: 2.2,
+      comet: 2.6,
+      summon: 1.5,
+      frost_nova: 2.4,
+      tnt_barrage: 2.6,
       event: 12,
-      elite: 40,
+      elite: 36,
     };
 
     this.swarmTriggered = {
-      s1: this.elapsed > 72,
-      s2: this.elapsed > 192,
-      s3: this.elapsed > 302,
+      s1: this.elapsed > 57,
+      s2: this.elapsed > 172,
+      s3: this.elapsed > 287,
     };
 
     this.activeBoss = null;
@@ -256,14 +267,18 @@ export class BattleEngine {
 
   applyPerk(perkId) {
     if (perkId === 'apple') {
-      this.bonusMaxHp += 30;
-      this.hero.maxHp += 30;
-      this.hero.hp = Math.min(this.hero.maxHp, this.hero.hp + Math.round(this.hero.maxHp * 0.5));
+      this.bonusMaxHp += 25;
+      this.hero.maxHp += 25;
+      this.hero.hp = Math.min(this.hero.maxHp, this.hero.hp + Math.round(this.hero.maxHp * 0.35));
       this.spawnFloater(this.hero.x, this.hero.y - 24, '+ОЗ!', '#7CFF9B', true);
     } else {
       const prev = this.perks[perkId] || 0;
       const next = prev + 1;
       this.perks[perkId] = next;
+      if (perkId === 'shield') {
+        this.shieldCharges = next >= 6 ? 2 : 1;
+        this.shieldRegenCd = 0;
+      }
       if (next === 6 && EVOLUTIONS[perkId]) {
         sound.evolution();
         this.showBanner(`★ ЭВОЛЮЦИЯ: ${EVOLUTIONS[perkId].name}!`, 3.0);
@@ -275,24 +290,57 @@ export class BattleEngine {
 
   getPerkChoices() {
     const choices = [];
-    // Prioritize eligible Weapon Evolutions (Lv 5 -> Lv 6!)
+    const used = new Set();
+
+    // 1. Prioritize eligible Weapon Evolutions (Lv 5 -> Lv 6!)
     for (const [id, evo] of Object.entries(EVOLUTIONS)) {
-      if ((this.perks[id] || 0) === 5) {
-        choices.push({ ...evo, isEvo: true, curLv: 5, nextLv: 6 });
+      if ((this.perks[id] || 0) === 5 && choices.length < 3) {
+        choices.push({ ...evo, isEvo: true, curLv: 5, nextLv: 6, minLevel: 1 });
+        used.add(id);
       }
     }
-    const available = PERKS.filter((p) => {
+
+    // 2. Pool filtered strictly by hero's current in-run level!
+    const eligible = PERKS.filter((p) => {
+      if (used.has(p.id)) return false;
+      if ((p.minLevel || 1) > this.level) return false;
       const cur = this.perks[p.id] || 0;
       if (EVOLUTIONS[p.id]) return cur < 5;
       return cur < p.maxLv;
     });
-    const shuffled = [...available].sort(() => Math.random() - 0.5);
-    for (const p of shuffled) {
-      if (choices.length >= 3) break;
-      const cur = this.perks[p.id] || 0;
-      choices.push({ ...p, curLv: cur, nextLv: cur + 1, isEvo: false });
+
+    // 3. On unlock milestones (Lv 3 or Lv 5), guarantee at least 1 newly unlocked ability!
+    const freshlyUnlocked = eligible.filter((p) => (p.minLevel || 1) === this.level);
+    if (freshlyUnlocked.length > 0 && choices.length < 3) {
+      const pick = freshlyUnlocked[Math.floor(Math.random() * freshlyUnlocked.length)];
+      const cur = this.perks[pick.id] || 0;
+      choices.push({ ...pick, curLv: cur, nextLv: cur + 1, isEvo: false, isNewTier: true });
+      used.add(pick.id);
     }
-    return choices.slice(0, 3);
+
+    // 4. Weighted random draw from ALL unlocked tiers so earlier skills repeat & stack!
+    const weighted = [];
+    for (const p of eligible) {
+      if (used.has(p.id)) continue;
+      let weight = 2;
+      if (this.stage.biome === 'frost' && p.id === 'frost_nova') weight = 4;
+      if (this.stage.biome === 'nether' && (p.id === 'comet' || p.id === 'fire' || p.id === 'tnt_barrage')) weight = 4;
+      if ((this.perks[p.id] || 0) > 0) weight += 1; // gentle bias so stacking feels cohesive
+      for (let k = 0; k < weight; k++) weighted.push(p);
+    }
+
+    while (choices.length < 3 && weighted.length > 0) {
+      const pick = weighted[Math.floor(Math.random() * weighted.length)];
+      if (!used.has(pick.id)) {
+        const cur = this.perks[pick.id] || 0;
+        choices.push({ ...pick, curLv: cur, nextLv: cur + 1, isEvo: false, isNewTier: (pick.minLevel || 1) === this.level });
+        used.add(pick.id);
+      }
+      for (let i = weighted.length - 1; i >= 0; i--) {
+        if (weighted[i].id === pick.id) weighted.splice(i, 1);
+      }
+    }
+    return choices;
   }
 
   rerollPerks() {
@@ -406,6 +454,7 @@ export class BattleEngine {
     this.updateHazards(dt);
     this.updateChargeLanes(dt);
     this.updateWeapons(dt);
+    this.updateAbilities(dt);
     this.updateEnemies(dt);
     this.updateProjectiles(dt);
     this.updateTelegraphs(dt);
@@ -567,16 +616,16 @@ export class BattleEngine {
   }
 
   updateSpawning(dt) {
-    // Swarm Ring events
-    if (!this.swarmTriggered.s1 && this.elapsed >= 70) { this.swarmTriggered.s1 = true; this.spawnSwarmRing(14); }
-    if (!this.swarmTriggered.s2 && this.elapsed >= 190) { this.swarmTriggered.s2 = true; this.spawnSwarmRing(18); }
-    if (!this.swarmTriggered.s3 && this.elapsed >= 300) { this.swarmTriggered.s3 = true; this.spawnSwarmRing(22); }
+    // Swarm Ring events (tighter & larger!)
+    if (!this.swarmTriggered.s1 && this.elapsed >= 55) { this.swarmTriggered.s1 = true; this.spawnSwarmRing(16); }
+    if (!this.swarmTriggered.s2 && this.elapsed >= 170) { this.swarmTriggered.s2 = true; this.spawnSwarmRing(22); }
+    if (!this.swarmTriggered.s3 && this.elapsed >= 285) { this.swarmTriggered.s3 = true; this.spawnSwarmRing(28); }
 
     // Periodic Elite mob
     this.timers.elite -= dt;
     if (this.timers.elite <= 0 && !this.activeBoss) {
       this.spawnElite();
-      this.timers.elite = 42 + Math.random() * 10;
+      this.timers.elite = 36 + Math.random() * 10;
     }
 
     // Mini-boss 1 (2:00)
@@ -606,12 +655,12 @@ export class BattleEngine {
     }
 
     this.timers.spawn -= dt;
-    const maxMobs = this.activeBoss ? 20 : 46;
+    const maxMobs = this.activeBoss ? 26 : 68;
     if (this.timers.spawn <= 0 && this.enemies.length < maxMobs) {
       const progress = Math.min(1, this.elapsed / this.stage.duration);
-      const count = 2 + Math.floor(progress * 3.5) + (Math.random() < progress * 0.7 ? 1 : 0);
+      const count = 3 + Math.floor(progress * 4) + (Math.random() < progress * 0.75 ? 1 : 0);
       for (let i = 0; i < count; i++) this.spawnMob(progress);
-      this.timers.spawn = this.activeBoss ? 1.7 : Math.max(0.45, 1.3 - progress * 0.85);
+      this.timers.spawn = this.activeBoss ? 1.45 : Math.max(0.32, 1.05 - progress * 0.72);
     }
   }
 
@@ -634,8 +683,8 @@ export class BattleEngine {
       ? override.y
       : Math.max(-ARENA_HALF + 32, Math.min(ARENA_HALF - 32, this.hero.y + Math.sin(angle) * dist));
 
-    const hpMult = (1 + progress * 1.45) * this.stage.enemyHpScale * this.diff.hpMult * ((override && override.hpBonus) || 1);
-    const dmgMult = (1 + progress * 0.45) * this.stage.enemyDmgScale * this.diff.dmgMult;
+    const hpMult = (1 + progress * 2.35) * this.stage.enemyHpScale * this.diff.hpMult * ((override && override.hpBonus) || 1);
+    const dmgMult = (1 + progress * 0.75) * this.stage.enemyDmgScale * this.diff.dmgMult;
 
     const defs = {
       slime: { hp: 30, dmg: 8, speed: 62, xp: 5, em: 2, size: 32 },
@@ -659,7 +708,7 @@ export class BattleEngine {
       hp: Math.round(d.hp * hpMult),
       maxHp: Math.round(d.hp * hpMult),
       dmg: Math.round(d.dmg * dmgMult),
-      speed: d.speed * (affix ? affix.speedMult : 1),
+      speed: d.speed * 1.16 * (affix ? affix.speedMult : 1),
       xp: Math.round(d.xp * (affix ? 3 : 1)),
       em: Math.round(d.em * this.stage.rewardScale * this.diff.rewardMult * (affix ? 4 : 1)),
       size: Math.round(d.size * ((override && override.sizeMult) || 1)),
@@ -677,6 +726,7 @@ export class BattleEngine {
       trailCd: 0.9,
       hitFlash: 0,
       stunTimer: 0,
+      freezeTimer: 0,
       knockX: 0, knockY: 0,
       dead: false,
       bossKind: null,
@@ -704,6 +754,7 @@ export class BattleEngine {
       kbResist: bossKind === 'boss' ? 0.05 : 0.15,
       hitFlash: 0,
       stunTimer: 0,
+      freezeTimer: 0,
       knockX: 0, knockY: 0,
       dead: false,
       bossKind,
@@ -827,7 +878,8 @@ export class BattleEngine {
   }
 
   rollHeroDamage(mult = 1) {
-    const isCrit = Math.random() * 100 < this.stats.crit;
+    const vampLv = this.perks.vampirism || 0;
+    const isCrit = Math.random() * 100 < (this.stats.crit + vampLv * 6);
     const base = this.stats.dmg * mult * (isCrit ? this.stats.critMult : 1);
     return { dmg: Math.max(1, Math.round(base)), isCrit };
   }
@@ -840,19 +892,20 @@ export class BattleEngine {
     e.knockY += ky * (e.kbResist || 1);
     this.spawnFloater(e.x + (Math.random() - 0.5) * 16, e.y - e.size * 0.45, String(dmg), isCrit ? '#FFE14D' : '#FFFFFF', isCrit);
 
-    if (this.stats.lifesteal > 0 && this.hero.hp < this.hero.maxHp) {
-      this.hero.hp = Math.min(this.hero.maxHp, this.hero.hp + Math.max(1, Math.round(dmg * (this.stats.lifesteal / 100))));
+    const totalLifesteal = this.stats.lifesteal + (this.perks.vampirism || 0) * 4;
+    if (totalLifesteal > 0 && this.hero.hp < this.hero.maxHp) {
+      this.hero.hp = Math.min(this.hero.maxHp, this.hero.hp + Math.max(1, Math.round(dmg * (totalLifesteal / 100))));
     }
 
-    // Trigger Phase 2 on Bosses below 50% HP!
-    if (e.bossKind && !e.enraged && e.hp > 0 && e.hp <= e.maxHp * 0.5) {
+    // Trigger Phase 2 earlier on Bosses (below 60% HP!)
+    if (e.bossKind && !e.enraged && e.hp > 0 && e.hp <= e.maxHp * 0.6) {
       e.enraged = true;
-      e.speed *= 1.25;
+      e.speed *= 1.28;
       sound.bossHorn();
       this.shake = 9;
       this.showBanner(`🔥 ФАЗА 2: ${e.name} В ЯРОСТИ!`, 2.6);
       const progress = Math.min(1, this.elapsed / this.stage.duration);
-      for (let i = 0; i < 4; i++) this.spawnMob(progress);
+      for (let i = 0; i < 6; i++) this.spawnMob(progress);
     }
 
     for (let i = 0; i < (isCrit ? 5 : 3); i++) {
@@ -871,9 +924,9 @@ export class BattleEngine {
     this.maxComboRun = Math.max(this.maxComboRun, this.combo);
     this.comboTimer = 2.6;
     if (this.furyTimer <= 0) {
-      this.fury = Math.min(100, this.fury + (e.bossKind ? 35 : e.eliteAffix ? 20 : 5));
+      this.fury = Math.min(100, this.fury + (e.bossKind ? 28 : e.eliteAffix ? 16 : 3.2));
       if (this.fury >= 100) {
-        this.furyTimer = 7;
+        this.furyTimer = 5.5;
         sound.fury();
         this.showBanner('🔥 ЯРОСТЬ! ×1.8 АТАКА!', 2.2);
       }
@@ -904,7 +957,7 @@ export class BattleEngine {
     if (e.eliteAffix) {
       this.drops.push({ kind: 'elite_crate', x: e.x, y: e.y, val: 1, life: 60 });
       this.spawnFloater(e.x, e.y - 26, 'ЭЛИТНЫЙ СУНДУК!', '#FFE14D', true);
-    } else if (Math.random() < 0.065) {
+    } else if (Math.random() < 0.022) {
       this.drops.push({ kind: 'apple', x: e.x, y: e.y, val: 28, life: 28 });
     }
 
@@ -968,7 +1021,7 @@ export class BattleEngine {
             while (da < -Math.PI) da += Math.PI * 2;
             if (isEvo || Math.abs(da) <= halfArc || d < 36) {
               const { dmg, isCrit } = this.rollHeroDamage(mult);
-              this.damageEnemy(e, dmg, isCrit, Math.cos(angle) * 115, Math.sin(angle) * 115);
+              this.damageEnemy(e, dmg, isCrit, Math.cos(angle) * 75, Math.sin(angle) * 75);
               hitAny = true;
             }
           }
@@ -1078,6 +1131,206 @@ export class BattleEngine {
     }
   }
 
+  updateAbilities(dt) {
+    // A. Energy Shield regeneration
+    const shieldLv = this.perks.shield || 0;
+    if (shieldLv > 0) {
+      const maxCharges = shieldLv >= 6 ? 2 : 1;
+      const regenTime = shieldLv >= 6 ? 6.5 : Math.max(5.5, 11.5 - shieldLv * 1.1);
+      if (this.shieldCharges < maxCharges) {
+        this.shieldRegenCd += dt;
+        if (this.shieldRegenCd >= regenTime) {
+          this.shieldCharges += 1;
+          this.shieldRegenCd = 0;
+          this.spawnFloater(this.hero.x, this.hero.y - 28, 'ЩИТ ГОТОВ!', '#38BDF8', false);
+        }
+      }
+    }
+
+    // B. Fiery Comets (Tier 2, Lv 3+)
+    const cometLv = this.perks.comet || 0;
+    if (cometLv > 0) {
+      const isEvo = cometLv >= 6;
+      this.timers.comet -= dt;
+      if (this.timers.comet <= 0) {
+        const count = isEvo ? 4 : 1 + Math.floor((cometLv - 1) / 2);
+        const alive = this.enemies.filter((e) => !e.dead);
+        for (let i = 0; i < count; i++) {
+          const target = alive.length ? alive[Math.floor(Math.random() * alive.length)] : null;
+          const tx = target ? target.x + (Math.random() - 0.5) * 40 : this.hero.x + (Math.random() - 0.5) * 200;
+          const ty = target ? target.y + (Math.random() - 0.5) * 40 : this.hero.y + (Math.random() - 0.5) * 200;
+          this.comets.push({
+            tx, ty, x: tx + 160, y: ty - 280, timer: 0.48 + i * 0.12, maxTimer: 0.48 + i * 0.12,
+            radius: isEvo ? 96 : 64 + cometLv * 5,
+            dmgMult: isEvo ? 2.6 : 1.6 + cometLv * 0.3,
+          });
+        }
+        this.timers.comet = isEvo ? 2.2 : Math.max(2.6, 4.4 - cometLv * 0.32);
+      }
+    }
+
+    for (let i = this.comets.length - 1; i >= 0; i--) {
+      const c = this.comets[i];
+      c.timer -= dt;
+      const p = Math.max(0, 1 - c.timer / c.maxTimer);
+      c.x = c.tx + (1 - p) * 160;
+      c.y = c.ty - (1 - p) * 280;
+      if (c.timer <= 0) {
+        sound.cometImpact();
+        this.shake = Math.max(this.shake, 6);
+        this.fireRings.push({ x: c.tx, y: c.ty, radius: c.radius, life: 0.36, maxLife: 0.36, color: '#FF6B1A' });
+        for (let k = 0; k < 16; k++) this.spawnParticle(c.tx, c.ty, k % 2 ? '#FFE14D' : '#FF4D4D', 1.8);
+        for (const e of this.enemies) {
+          if (!e.dead && Math.hypot(e.x - c.tx, e.y - c.ty) <= c.radius + e.size * 0.4) {
+            const { dmg, isCrit } = this.rollHeroDamage(c.dmgMult);
+            this.damageEnemy(e, dmg, isCrit);
+          }
+        }
+        // Leave burning crater harming enemies
+        this.friendlyHazards.push({ x: c.tx, y: c.ty, radius: c.radius * 0.72, life: 3.4, tickCd: 0.2, dmgMult: c.dmgMult * 0.25 });
+        this.comets.splice(i, 1);
+      }
+    }
+
+    // Friendly burning craters
+    for (let i = this.friendlyHazards.length - 1; i >= 0; i--) {
+      const fh = this.friendlyHazards[i];
+      fh.life -= dt; fh.tickCd -= dt;
+      if (fh.life <= 0) { this.friendlyHazards.splice(i, 1); continue; }
+      if (fh.tickCd <= 0) {
+        for (const e of this.enemies) {
+          if (!e.dead && Math.hypot(e.x - fh.x, e.y - fh.y) <= fh.radius) {
+            this.damageEnemy(e, Math.max(1, Math.round(this.stats.dmg * fh.dmgMult)), false);
+          }
+        }
+        fh.tickCd = 0.5;
+      }
+    }
+
+    // C. Summon Allies (Tier 2, Lv 3+)
+    const sumLv = this.perks.summon || 0;
+    if (sumLv > 0) {
+      const isEvo = sumLv >= 6;
+      const maxAllies = isEvo ? 5 : Math.min(4, 1 + Math.floor((sumLv + 1) / 2));
+      this.timers.summon -= dt;
+      if (this.timers.summon <= 0 && this.allies.length < maxAllies) {
+        const a = Math.random() * Math.PI * 2;
+        this.allies.push({
+          x: this.hero.x + Math.cos(a) * 34, y: this.hero.y + Math.sin(a) * 34,
+          life: isEvo ? 20 : 14, maxLife: isEvo ? 20 : 14, atkCd: 0.25,
+          dmgMult: isEvo ? 1.5 : 0.7 + sumLv * 0.16, elite: isEvo,
+        });
+        sound.summon();
+        this.timers.summon = isEvo ? 2.4 : Math.max(3.2, 5.8 - sumLv * 0.45);
+      }
+    }
+
+    for (let i = this.allies.length - 1; i >= 0; i--) {
+      const al = this.allies[i];
+      al.life -= dt;
+      if (al.life <= 0) { this.allies.splice(i, 1); continue; }
+      if (al.atkCd > 0) al.atkCd -= dt;
+
+      let best = null; let bestD = 360;
+      for (const e of this.enemies) {
+        if (e.dead) continue;
+        const d = Math.hypot(e.x - al.x, e.y - al.y);
+        if (d < bestD) { bestD = d; best = e; }
+      }
+      if (best) {
+        const dx = best.x - al.x; const dy = best.y - al.y;
+        const d = Math.hypot(dx, dy) || 1;
+        if (d > 24) { al.x += (dx / d) * 165 * dt; al.y += (dy / d) * 165 * dt; }
+        else if (al.atkCd <= 0) {
+          if (al.elite) {
+            this.fireRings.push({ x: al.x, y: al.y, radius: 52, life: 0.2, maxLife: 0.2, color: '#38BDF8' });
+            for (const e of this.enemies) {
+              if (!e.dead && Math.hypot(e.x - al.x, e.y - al.y) <= 56) {
+                this.damageEnemy(e, Math.round(this.stats.dmg * al.dmgMult), false);
+              }
+            }
+          } else {
+            this.damageEnemy(best, Math.round(this.stats.dmg * al.dmgMult), false);
+          }
+          al.atkCd = al.elite ? 0.5 : 0.72;
+        }
+      } else {
+        al.x += (this.hero.x - al.x) * dt * 2.4;
+        al.y += (this.hero.y - al.y) * dt * 2.4;
+      }
+    }
+
+    // D. Frost Nova (Tier 3, Lv 5+)
+    const frostLv = this.perks.frost_nova || 0;
+    if (frostLv > 0) {
+      const isEvo = frostLv >= 6;
+      this.timers.frost_nova -= dt;
+      if (this.timers.frost_nova <= 0) {
+        const rad = isEvo ? 210 : 125 + frostLv * 18;
+        this.fireRings.push({ x: this.hero.x, y: this.hero.y, radius: rad, life: 0.42, maxLife: 0.42, color: '#7DD3FC' });
+        sound.freeze();
+        for (const e of this.enemies) {
+          if (!e.dead && Math.hypot(e.x - this.hero.x, e.y - this.hero.y) <= rad + e.size * 0.4) {
+            e.freezeTimer = Math.max(e.freezeTimer || 0, isEvo ? 2.4 : 1.5);
+            this.damageEnemy(e, Math.round(this.stats.dmg * (isEvo ? 2.0 : 0.9 + frostLv * 0.22)), false);
+          }
+        }
+        if (isEvo) {
+          for (let s = 0; s < 10; s++) {
+            const a = (s * Math.PI * 2) / 10;
+            this.projectiles.push({
+              x: this.hero.x, y: this.hero.y, vx: Math.cos(a) * 380, vy: Math.sin(a) * 380,
+              angle: a, dmgMult: 1.35, life: 0.85, pierce: 3, color: '#7DD3FC',
+            });
+          }
+        }
+        this.timers.frost_nova = isEvo ? 2.6 : Math.max(3.2, 5.2 - frostLv * 0.35);
+      }
+    }
+
+    // E. TNT Barrage (Tier 3, Lv 5+)
+    const tntLv = this.perks.tnt_barrage || 0;
+    if (tntLv > 0) {
+      const isEvo = tntLv >= 6;
+      this.timers.tnt_barrage -= dt;
+      if (this.timers.tnt_barrage <= 0) {
+        const count = isEvo ? 3 : 1 + Math.floor((tntLv - 1) / 3);
+        const target = this.findNearestEnemy(300);
+        for (let i = 0; i < count; i++) {
+          const tx = target ? target.x + (Math.random() - 0.5) * 70 : this.hero.x + (Math.random() - 0.5) * 140;
+          const ty = target ? target.y + (Math.random() - 0.5) * 70 : this.hero.y + (Math.random() - 0.5) * 140;
+          this.thrownTnts.push({
+            sx: this.hero.x, sy: this.hero.y, tx, ty, x: this.hero.x, y: this.hero.y,
+            timer: 0.72 + i * 0.14, maxTimer: 0.72 + i * 0.14,
+            radius: isEvo ? 135 : 92 + tntLv * 8,
+            dmgMult: isEvo ? 3.2 : 1.9 + tntLv * 0.35,
+          });
+        }
+        this.timers.tnt_barrage = isEvo ? 2.4 : Math.max(2.9, 4.8 - tntLv * 0.32);
+      }
+    }
+
+    for (let i = this.thrownTnts.length - 1; i >= 0; i--) {
+      const tb = this.thrownTnts[i];
+      tb.timer -= dt;
+      const p = Math.max(0, 1 - tb.timer / tb.maxTimer);
+      tb.x = tb.sx + (tb.tx - tb.sx) * p;
+      tb.y = tb.sy + (tb.ty - tb.sy) * p - Math.sin(p * Math.PI) * 70;
+      if (tb.timer <= 0) {
+        sound.tnt(); this.shake = Math.max(this.shake, 7);
+        this.fireRings.push({ x: tb.tx, y: tb.ty, radius: tb.radius, life: 0.35, maxLife: 0.35, color: '#FF5252' });
+        for (let k = 0; k < 18; k++) this.spawnParticle(tb.tx, tb.ty, k % 2 ? '#FFE14D' : '#FF4D4D', 1.8);
+        for (const e of this.enemies) {
+          if (!e.dead && Math.hypot(e.x - tb.tx, e.y - tb.ty) <= tb.radius + e.size * 0.4) {
+            const { dmg, isCrit } = this.rollHeroDamage(tb.dmgMult);
+            this.damageEnemy(e, dmg, isCrit);
+          }
+        }
+        this.thrownTnts.splice(i, 1);
+      }
+    }
+  }
+
   updateEnemies(dt) {
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
@@ -1085,6 +1338,7 @@ export class BattleEngine {
       if (e.hitFlash > 0) e.hitFlash -= dt;
       if (e.pickCd > 0) e.pickCd -= dt;
       if (e.stunTimer > 0) { e.stunTimer -= dt; continue; }
+      if (e.freezeTimer > 0) { e.freezeTimer -= dt; continue; }
       e.phase += dt * 7;
 
       const dx = this.hero.x - e.x;
@@ -1185,10 +1439,10 @@ export class BattleEngine {
           });
           e.slamCd = (e.bossKind === 'boss' ? 3.4 : 4.4) * cdScale;
         }
-        if (e.bossKind === 'boss' || e.bossKind === 'mb2' || e.enraged) {
+        if (e.bossKind === 'boss' || e.bossKind === 'mb1' || e.bossKind === 'mb2' || e.enraged) {
           e.burstCd -= dt;
           if (e.burstCd <= 0) {
-            const cnt = e.bossKind === 'boss' ? (e.enraged ? 12 : 8) : 6;
+            const cnt = e.bossKind === 'boss' ? (e.enraged ? 14 : 10) : 6;
             for (let b = 0; b < cnt; b++) {
               const a = (b * Math.PI * 2) / cnt + this.t * 0.4;
               this.enemyProjectiles.push({
@@ -1221,9 +1475,27 @@ export class BattleEngine {
 
   hurtHero(rawDmg) {
     if (this.hero.invuln > 0) return;
+    // Energy Shield intercepts incoming hit!
+    if (this.shieldCharges > 0) {
+      this.shieldCharges -= 1;
+      this.shieldRegenCd = 0;
+      this.hero.invuln = 0.55;
+      sound.shieldBreak();
+      const blastRad = (this.perks.shield || 1) >= 6 ? 150 : 95;
+      this.fireRings.push({ x: this.hero.x, y: this.hero.y, radius: blastRad, life: 0.3, maxLife: 0.3, color: '#38BDF8' });
+      this.spawnFloater(this.hero.x, this.hero.y - 28, 'БЛОК!', '#38BDF8', true);
+      for (const e of this.enemies) {
+        if (!e.dead && Math.hypot(e.x - this.hero.x, e.y - this.hero.y) <= blastRad) {
+          const ang = Math.atan2(e.y - this.hero.y, e.x - this.hero.x);
+          this.damageEnemy(e, Math.round(this.stats.dmg * ((this.perks.shield || 1) >= 6 ? 2.2 : 1.0)), false, Math.cos(ang) * 180, Math.sin(ang) * 180);
+        }
+      }
+      return;
+    }
+
     const reduced = Math.max(2, Math.round(rawDmg - this.stats.armor * 0.5));
     this.hero.hp -= reduced;
-    this.hero.invuln = 0.5;
+    this.hero.invuln = 0.34;
     this.hero.hitFlash = 0.16;
     this.shake = Math.max(this.shake, 5);
     sound.hurt();
@@ -1440,11 +1712,16 @@ export class BattleEngine {
     ctx.strokeStyle = '#5E3818'; ctx.lineWidth = 10;
     ctx.strokeRect(-ARENA_HALF, -ARENA_HALF, ARENA_HALF * 2, ARENA_HALF * 2);
 
-    // Hazard puddles (Witch / Elite Fire)
+    // Hazard puddles (Witch / Elite Fire) + friendly comet craters
     for (const h of this.hazards) {
       ctx.fillStyle = h.color;
       ctx.beginPath(); ctx.arc(h.x, h.y, h.radius, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = 'rgba(255,255,255,0.28)'; ctx.lineWidth = 2; ctx.stroke();
+    }
+    for (const fh of this.friendlyHazards) {
+      ctx.fillStyle = 'rgba(255, 115, 25, 0.36)';
+      ctx.beginPath(); ctx.arc(fh.x, fh.y, fh.radius, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 225, 77, 0.65)'; ctx.lineWidth = 2; ctx.stroke();
     }
 
     // Boss dash charge lanes
@@ -1542,6 +1819,9 @@ export class BattleEngine {
       if (e.hitFlash > 0) {
         ctx.fillStyle = 'rgba(255,255,255,0.6)';
         ctx.fillRect(e.x - sz * 0.35, e.y - sz * 0.35, sz * 0.7, sz * 0.7);
+      } else if (e.freezeTimer > 0) {
+        ctx.fillStyle = 'rgba(125, 211, 252, 0.52)';
+        ctx.fillRect(e.x - sz * 0.42, e.y - sz * 0.42, sz * 0.84, sz * 0.84);
       }
       if (e.eliteAffix) {
         ctx.font = '900 9px Rubik, sans-serif';
@@ -1577,6 +1857,30 @@ export class BattleEngine {
       }
     }
 
+    // Summoned Allies
+    for (const al of this.allies) {
+      ctx.strokeStyle = al.elite ? '#FFD43B' : '#38BDF8';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(al.x, al.y + 10, 14, 0, Math.PI * 2); ctx.stroke();
+      const sz = al.elite ? 40 : 34;
+      ctx.drawImage(SPRITES.ally_minion, al.x - sz / 2, al.y - sz / 2, sz, sz);
+      // Lifetime bar
+      ctx.fillStyle = '#0C4A6E'; ctx.fillRect(al.x - 12, al.y - sz * 0.58, 24, 3);
+      ctx.fillStyle = '#38BDF8'; ctx.fillRect(al.x - 12, al.y - sz * 0.58, 24 * (al.life / al.maxLife), 3);
+    }
+
+    // Falling Comets & Thrown TNTs
+    for (const c of this.comets) {
+      ctx.strokeStyle = 'rgba(255, 107, 26, 0.7)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(c.tx, c.ty, c.radius * (1 - c.timer / c.maxTimer), 0, Math.PI * 2); ctx.stroke();
+      ctx.drawImage(SPRITES.comet, c.x - 20, c.y - 20, 40, 40);
+    }
+    for (const tb of this.thrownTnts) {
+      ctx.strokeStyle = 'rgba(255, 82, 82, 0.55)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(tb.tx, tb.ty, tb.radius * 0.5, 0, Math.PI * 2); ctx.stroke();
+      ctx.drawImage(SPRITES.tnt, tb.x - 16, tb.y - 16, 32, 32);
+    }
+
     // Active Pet
     if (this.pet && this.petId) {
       const pSpr = this.petId === 'wolf' ? SPRITES.pet_wolf : this.petId === 'allay' ? SPRITES.pet_allay : SPRITES.pet_golem;
@@ -1595,6 +1899,15 @@ export class BattleEngine {
 
     ctx.fillStyle = 'rgba(0,0,0,0.3)';
     ctx.fillRect(this.hero.x - 14, this.hero.y + 15, 28, 7);
+    if (this.shieldCharges > 0) {
+      ctx.strokeStyle = this.shieldCharges >= 2 ? '#FFD43B' : '#38BDF8';
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(this.hero.x, this.hero.y, 32 + Math.sin(this.t * 6) * 2, 0, Math.PI * 2); ctx.stroke();
+      if (this.shieldCharges >= 2) {
+        ctx.strokeStyle = '#38BDF8'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(this.hero.x, this.hero.y, 37, 0, Math.PI * 2); ctx.stroke();
+      }
+    }
     if (this.hero.invuln > 0.2 && this.hero.hitFlash <= 0) {
       ctx.strokeStyle = 'rgba(92, 238, 255, 0.78)'; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.arc(this.hero.x, this.hero.y, 28, 0, Math.PI * 2); ctx.stroke();

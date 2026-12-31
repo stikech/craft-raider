@@ -119,10 +119,15 @@ export const QUEST_TEMPLATES = [
 
 export const EVOLUTIONS = {
   sword: { id: 'sword', name: 'Клинок Края', icon: 'sword', desc: 'Удар 360° + волна по врагам!' },
+  shield: { id: 'shield', name: 'Эгида Титана', icon: 'shield', desc: '2 заряда щита + мощный взрыв!' },
   bow: { id: 'bow', name: 'Штормовой Арбалет', icon: 'bow', desc: 'Стрелы пробивают 3 врагов насквозь!' },
+  lightning: { id: 'lightning', name: 'Гнев Зевса', icon: 'lightning', desc: 'Цепная молния бьёт 4 цели + стан!' },
+  comet: { id: 'comet', name: 'Метеоритный Дождь', icon: 'comet', desc: 'Обрушивает 4 кометы с огненным следом!' },
+  summon: { id: 'summon', name: 'Легион Базы', icon: 'summon', desc: '5 элитных рыцарей с ударом по площади!' },
   pickaxes: { id: 'pickaxes', name: 'Незеритовый Вихрь', icon: 'pickaxe', desc: '6 кирок сбивают вражеские снаряды!' },
-  lightning: { id: 'lightning', name: 'Гнев Зевса', icon: 'lightning', desc: 'Цепная молния бьёт 3 цели + стан!' },
   fire: { id: 'fire', name: 'Инферно', icon: 'fire', desc: 'Двойная огненная нова с огромным радиусом!' },
+  frost_nova: { id: 'frost_nova', name: 'Абсолютный Ноль', icon: 'frost_nova', desc: 'Замораживает всех + 10 ледяных осколков!' },
+  tnt_barrage: { id: 'tnt_barrage', name: 'Ядерный ТНТ', icon: 'tnt_barrage', desc: '3 мега-динамита с огромным взрывом!' },
 };
 
 export const BASE_TIER_NAMES = [
@@ -154,18 +159,18 @@ export const STAGES = [
     swatch: '#63C74D',
     desc: 'Слизни, зомби, скелеты и криперы',
     biome: 'meadow',
-    enemyHpScale: 1.28,
-    enemyDmgScale: 1.18,
-    rewardScale: 1.15,
-    miniBoss1: { type: 'slime_king', name: 'Гигантский Слизень', hp: 460, dmg: 16, speed: 66, scale: 1.75, caseDrop: 'wood' },
-    miniBoss2: { type: 'zombie', name: 'Железный Зомби', hp: 840, dmg: 20, speed: 72, scale: 1.85, caseDrop: 'iron' },
-    boss: { type: 'slime_king', name: 'Король Слизней', hp: 1650, dmg: 25, speed: 74, scale: 2.35, caseDrop: 'iron' },
+    enemyHpScale: 1.85,
+    enemyDmgScale: 1.48,
+    rewardScale: 1.25,
+    miniBoss1: { type: 'slime_king', name: 'Гигантский Слизень', hp: 760, dmg: 20, speed: 74, scale: 1.75, caseDrop: 'wood' },
+    miniBoss2: { type: 'zombie', name: 'Железный Зомби', hp: 1450, dmg: 25, speed: 80, scale: 1.85, caseDrop: 'iron' },
+    boss: { type: 'slime_king', name: 'Король Слизней', hp: 2850, dmg: 31, speed: 82, scale: 2.35, caseDrop: 'iron' },
     pool: [
-      { t: 0, mobs: ['slime'] },
-      { t: 30, mobs: ['slime', 'zombie'] },
-      { t: 75, mobs: ['slime', 'zombie', 'skeleton', 'shield_zombie'] },
-      { t: 165, mobs: ['zombie', 'skeleton', 'spider', 'witch'] },
-      { t: 245, mobs: ['zombie', 'skeleton', 'spider', 'creeper', 'enderman', 'witch'] },
+      { t: 0, mobs: ['slime', 'zombie'] },
+      { t: 30, mobs: ['slime', 'zombie', 'skeleton'] },
+      { t: 55, mobs: ['zombie', 'skeleton', 'spider', 'shield_zombie'] },
+      { t: 100, mobs: ['zombie', 'skeleton', 'spider', 'creeper', 'witch'] },
+      { t: 145, mobs: ['shield_zombie', 'skeleton', 'spider', 'creeper', 'enderman', 'witch'] },
     ],
   },
   {
@@ -177,12 +182,12 @@ export const STAGES = [
     swatch: '#E6B84C',
     desc: 'Пауки, криперы и древний голем',
     biome: 'birch',
-    enemyHpScale: 2.55,
-    enemyDmgScale: 1.65,
-    rewardScale: 2.4,
-    miniBoss1: { type: 'spider', name: 'Королева Пауков', hp: 860, dmg: 20, speed: 88, scale: 1.8, caseDrop: 'iron' },
-    miniBoss2: { type: 'skeleton', name: 'Скелет-Командир', hp: 1320, dmg: 23, speed: 76, scale: 1.9, caseDrop: 'diamond' },
-    boss: { type: 'golem', name: 'Древний Голем', hp: 2650, dmg: 29, speed: 66, scale: 2.4, caseDrop: 'diamond' },
+    enemyHpScale: 3.5,
+    enemyDmgScale: 2.05,
+    rewardScale: 2.6,
+    miniBoss1: { type: 'spider', name: 'Королева Пауков', hp: 1380, dmg: 26, speed: 96, scale: 1.8, caseDrop: 'iron' },
+    miniBoss2: { type: 'skeleton', name: 'Скелет-Командир', hp: 2250, dmg: 30, speed: 84, scale: 1.9, caseDrop: 'diamond' },
+    boss: { type: 'golem', name: 'Древний Голем', hp: 4400, dmg: 37, speed: 74, scale: 2.4, caseDrop: 'diamond' },
     pool: [
       { t: 0, mobs: ['slime', 'spider', 'shield_zombie'] },
       { t: 45, mobs: ['zombie', 'spider', 'skeleton', 'witch'] },
@@ -199,12 +204,12 @@ export const STAGES = [
     swatch: '#5CE1FF',
     desc: 'Снежные големы и повелитель вьюги',
     biome: 'frost',
-    enemyHpScale: 4.1,
-    enemyDmgScale: 2.2,
-    rewardScale: 3.9,
-    miniBoss1: { type: 'frost_skeleton', name: 'Ледяной Скелет', hp: 1320, dmg: 24, speed: 78, scale: 1.85, caseDrop: 'iron' },
-    miniBoss2: { type: 'snow_golem', name: 'Снежный Голем', hp: 2050, dmg: 29, speed: 70, scale: 2.0, caseDrop: 'diamond' },
-    boss: { type: 'ice_lord', name: 'Повелитель Вьюги', hp: 3950, dmg: 35, speed: 74, scale: 2.45, caseDrop: 'diamond' },
+    enemyHpScale: 5.6,
+    enemyDmgScale: 2.75,
+    rewardScale: 4.1,
+    miniBoss1: { type: 'frost_skeleton', name: 'Ледяной Скелет', hp: 2150, dmg: 32, speed: 86, scale: 1.85, caseDrop: 'iron' },
+    miniBoss2: { type: 'snow_golem', name: 'Снежный Голем', hp: 3400, dmg: 38, speed: 78, scale: 2.0, caseDrop: 'diamond' },
+    boss: { type: 'ice_lord', name: 'Повелитель Вьюги', hp: 6500, dmg: 45, speed: 82, scale: 2.45, caseDrop: 'diamond' },
     pool: [
       { t: 0, mobs: ['slime', 'frost_skeleton', 'shield_zombie'] },
       { t: 55, mobs: ['frost_skeleton', 'spider', 'witch'] },
@@ -221,12 +226,12 @@ export const STAGES = [
     swatch: '#E04632',
     desc: 'Пиглины, ифриты и владыка Незера',
     biome: 'nether',
-    enemyHpScale: 6.2,
-    enemyDmgScale: 2.8,
-    rewardScale: 5.9,
-    miniBoss1: { type: 'piglin', name: 'Брутальный Пиглин', hp: 1950, dmg: 30, speed: 82, scale: 1.9, caseDrop: 'diamond' },
-    miniBoss2: { type: 'blaze', name: 'Огненный Ифрит', hp: 2900, dmg: 34, speed: 82, scale: 2.0, caseDrop: 'mythic' },
-    boss: { type: 'nether_lord', name: 'Владыка Незера', hp: 5600, dmg: 42, speed: 76, scale: 2.5, caseDrop: 'mythic' },
+    enemyHpScale: 8.4,
+    enemyDmgScale: 3.5,
+    rewardScale: 6.2,
+    miniBoss1: { type: 'piglin', name: 'Брутальный Пиглин', hp: 3200, dmg: 39, speed: 90, scale: 1.9, caseDrop: 'diamond' },
+    miniBoss2: { type: 'blaze', name: 'Огненный Ифрит', hp: 4900, dmg: 44, speed: 90, scale: 2.0, caseDrop: 'mythic' },
+    boss: { type: 'nether_lord', name: 'Владыка Незера', hp: 9200, dmg: 54, speed: 84, scale: 2.5, caseDrop: 'mythic' },
     pool: [
       { t: 0, mobs: ['piglin', 'shield_zombie'] },
       { t: 48, mobs: ['piglin', 'skeleton', 'blaze', 'witch'] },
@@ -298,14 +303,25 @@ export const HERO_UPGRADES = [
 ];
 
 export const PERKS = [
-  { id: 'sword', name: 'Острый клинок', icon: 'sword', desc: '+25% урона меча и шире удар', maxLv: 5 },
-  { id: 'bow', name: 'Зачарованный лук', icon: 'bow', desc: 'Сам стреляет стрелами по врагам', maxLv: 5 },
-  { id: 'pickaxes', name: 'Крутящиеся кирки', icon: 'pickaxe', desc: 'Кирки вращаются вокруг героя', maxLv: 5 },
-  { id: 'lightning', name: 'Грозовая молния', icon: 'lightning', desc: 'Бьёт случайных врагов сверху', maxLv: 5 },
-  { id: 'fire', name: 'Кольцо огня', icon: 'fire', desc: 'Периодически обжигает всех рядом', maxLv: 5 },
-  { id: 'haste', name: 'Зелье скорости', icon: 'boots', desc: '+16% скорость бега и атаки', maxLv: 4 },
-  { id: 'magnet', name: 'Магнит опыта', icon: 'xp', desc: '+50 радиус притяжения лута', maxLv: 4 },
-  { id: 'apple', name: 'Золотое яблоко', icon: 'apple', desc: 'Лечит 50% ОЗ и +30 макс. ОЗ', maxLv: 99 },
+  // Tier 1 (available from Level 1)
+  { id: 'sword', name: 'Острый клинок', icon: 'sword', desc: '+25% урона меча и шире удар', maxLv: 5, minLevel: 1 },
+  { id: 'shield', name: 'Энергощит', icon: 'shield', desc: 'Блокирует удар и отбрасывает врагов', maxLv: 5, minLevel: 1 },
+  { id: 'lightning', name: 'Грозовая молния', icon: 'lightning', desc: 'Бьёт случайных врагов сверху', maxLv: 5, minLevel: 1 },
+  { id: 'bow', name: 'Зачарованный лук', icon: 'bow', desc: 'Сам стреляет стрелами по врагам', maxLv: 5, minLevel: 1 },
+  { id: 'haste', name: 'Зелье скорости', icon: 'boots', desc: '+15% скорость бега и атаки', maxLv: 4, minLevel: 1 },
+  { id: 'apple', name: 'Золотое яблоко', icon: 'apple', desc: 'Лечит 35% ОЗ и +25 макс. ОЗ', maxLv: 99, minLevel: 1 },
+
+  // Tier 2 (unlocks at Level 3 — mixes & repeats with Tier 1)
+  { id: 'comet', name: 'Огненная Комета', icon: 'comet', desc: 'Обрушивает метеоры с кратером огня', maxLv: 5, minLevel: 3 },
+  { id: 'summon', name: 'Призыв Союзников', icon: 'summon', desc: 'Спавнит рыцарей, бьющих мобов', maxLv: 5, minLevel: 3 },
+  { id: 'pickaxes', name: 'Крутящиеся кирки', icon: 'pickaxe', desc: 'Кирки вращаются вокруг героя', maxLv: 5, minLevel: 3 },
+  { id: 'fire', name: 'Кольцо огня', icon: 'fire', desc: 'Периодически обжигает всех рядом', maxLv: 5, minLevel: 3 },
+  { id: 'magnet', name: 'Магнит опыта', icon: 'xp', desc: '+50 радиус притяжения лута', maxLv: 4, minLevel: 3 },
+
+  // Tier 3 (unlocks at Level 5 — mixes & repeats with Tiers 1–2)
+  { id: 'frost_nova', name: 'Ледяная Нова', icon: 'frost_nova', desc: 'Замораживает врагов на 1.5с + урон', maxLv: 5, minLevel: 5 },
+  { id: 'tnt_barrage', name: 'Бросок ТНТ', icon: 'tnt_barrage', desc: 'Швыряет динамит в толпу врагов', maxLv: 5, minLevel: 5 },
+  { id: 'vampirism', name: 'Кровавая Жатва', icon: 'vampirism', desc: '+4% вампиризм и +6% крит', maxLv: 4, minLevel: 5 },
 ];
 
 export const MINIGAMES = [

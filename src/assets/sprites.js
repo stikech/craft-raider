@@ -825,6 +825,91 @@ function buildPetGolem() {
   return c;
 }
 
+function buildShieldIcon() {
+  const c = makeCanvas(32, 32);
+  const ctx = c.getContext('2d');
+  outlineBox(ctx, 5, 3, 22, 16, '#38BDF8', '#E0F2FE', '#0284C7', '#0C4A6E');
+  outlineBox(ctx, 8, 17, 16, 8, '#38BDF8', '#BAE6FD', '#0284C7', '#0C4A6E');
+  outlineBox(ctx, 11, 23, 10, 6, '#0EA5E9', '#7DD3FC', '#0369A1', '#0C4A6E');
+  rect(ctx, 14, 7, 4, 16, '#FFFFFF');
+  rect(ctx, 9, 11, 14, 4, '#FFFFFF');
+  return c;
+}
+
+function buildCometIcon() {
+  const c = makeCanvas(32, 32);
+  const ctx = c.getContext('2d');
+  // Fiery diagonal tail
+  rect(ctx, 18, 2, 11, 7, '#FF5722');
+  rect(ctx, 14, 6, 12, 8, '#FF7B00');
+  rect(ctx, 11, 10, 11, 9, '#FFD43B');
+  // Meteor rock core
+  outlineBox(ctx, 4, 12, 16, 16, '#7C2D12', '#FDBA74', '#451A03', '#1C0D02');
+  rect(ctx, 6, 15, 6, 5, '#FF7B00');
+  rect(ctx, 12, 20, 5, 5, '#FFE14D');
+  return c;
+}
+
+function buildSummonIcon() {
+  const c = makeCanvas(32, 32);
+  const ctx = c.getContext('2d');
+  // Friendly glowing cyan knight helmet + gold crown
+  outlineBox(ctx, 7, 5, 18, 16, '#22D3EE', '#ECFEFF', '#0E7490', '#083344');
+  rect(ctx, 10, 2, 12, 4, '#FFD43B');
+  rect(ctx, 10, 12, 4, 3, '#FFFFFF');
+  rect(ctx, 18, 12, 4, 3, '#FFFFFF');
+  outlineBox(ctx, 9, 21, 14, 8, '#38BDF8', '#BAE6FD', '#0284C7', '#083344');
+  rect(ctx, 14, 22, 4, 6, '#FFD43B');
+  return c;
+}
+
+function buildFrostNovaIcon() {
+  const c = makeCanvas(32, 32);
+  const ctx = c.getContext('2d');
+  rect(ctx, 14, 2, 4, 28, '#0284C7');
+  rect(ctx, 2, 14, 28, 4, '#0284C7');
+  rect(ctx, 15, 3, 2, 26, '#E0F2FE');
+  rect(ctx, 3, 15, 26, 2, '#E0F2FE');
+  outlineBox(ctx, 8, 8, 16, 16, '#38BDF8', '#FFFFFF', '#0284C7', '#0C4A6E');
+  rect(ctx, 12, 12, 8, 8, '#FFFFFF');
+  return c;
+}
+
+function buildTntBarrageIcon() {
+  const c = buildTnt();
+  const ctx = c.getContext('2d');
+  rect(ctx, 14, 0, 4, 4, '#FFD43B');
+  rect(ctx, 12, 0, 2, 2, '#FF4D4D');
+  rect(ctx, 18, 0, 2, 2, '#FF4D4D');
+  return c;
+}
+
+function buildVampirismIcon() {
+  const c = makeCanvas(32, 32);
+  const ctx = c.getContext('2d');
+  outlineBox(ctx, 11, 4, 10, 10, '#FF4D6D', '#FFC2D1', '#9F1239', '#4C0519');
+  outlineBox(ctx, 6, 12, 20, 14, '#E11D48', '#FF8FA3', '#881337', '#4C0519');
+  rect(ctx, 9, 14, 5, 5, '#FFE0E7');
+  return c;
+}
+
+function buildAllyMinion() {
+  const c = makeCanvas(32, 32);
+  const ctx = c.getContext('2d');
+  outlineBox(ctx, 9, 2, 14, 12, '#38BDF8', '#E0F2FE', '#0284C7', '#082F49');
+  rect(ctx, 11, 1, 10, 3, '#FFD43B');
+  rect(ctx, 11, 8, 3, 2, '#FFFFFF');
+  rect(ctx, 18, 8, 3, 2, '#FFFFFF');
+  outlineBox(ctx, 8, 14, 16, 10, '#0EA5E9', '#BAE6FD', '#0369A1', '#082F49');
+  rect(ctx, 13, 16, 6, 4, '#FFD43B');
+  outlineBox(ctx, 9, 24, 6, 6, '#1E40AF', '#60A5FA', '#1E3A8A', '#082F49');
+  outlineBox(ctx, 17, 24, 6, 6, '#1E40AF', '#60A5FA', '#1E3A8A', '#082F49');
+  // Small glowing sword
+  rect(ctx, 25, 12, 3, 10, '#7DD3FC');
+  rect(ctx, 24, 18, 5, 2, '#FFD43B');
+  return c;
+}
+
 export const SPRITES = {
   emerald: buildEmerald(),
   ore: buildOre(),
@@ -847,6 +932,13 @@ export const SPRITES = {
   pickaxe: buildSimpleIcon('pickaxe'),
   lightning: buildSimpleIcon('lightning'),
   fire: buildSimpleIcon('fire'),
+  shield: buildShieldIcon(),
+  comet: buildCometIcon(),
+  summon: buildSummonIcon(),
+  frost_nova: buildFrostNovaIcon(),
+  tnt_barrage: buildTntBarrageIcon(),
+  vampirism: buildVampirismIcon(),
+  ally_minion: buildAllyMinion(),
   boots: buildSimpleIcon('boots'),
   fish: buildSimpleIcon('fish'),
   keep: buildSimpleIcon('keep'),

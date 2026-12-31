@@ -892,10 +892,15 @@ export class UIController {
         const strip = document.getElementById('battle-skills-strip');
         strip.innerHTML = '';
         Object.entries(perks).forEach(([id, lv]) => {
-          const iconMap = { sword: 'sword', bow: 'bow', pickaxes: 'pickaxe', lightning: 'lightning', fire: 'fire', haste: 'boots', magnet: 'xp' };
+          const iconMap = {
+            sword: 'sword', shield: 'shield', bow: 'bow', pickaxes: 'pickaxe',
+            lightning: 'lightning', fire: 'fire', haste: 'boots', magnet: 'xp',
+            comet: 'comet', summon: 'summon', frost_nova: 'frost_nova',
+            tnt_barrage: 'tnt_barrage', vampirism: 'vampirism',
+          };
           const slot = document.createElement('div');
           slot.className = 'skill-slot';
-          slot.innerHTML = `<img src="${getIconUrl(iconMap[id] || 'sword')}" alt="" /><span>${lv}</span>`;
+          slot.innerHTML = `<img src="${getIconUrl(iconMap[id] || 'sword')}" alt="" /><span>${lv >= 6 ? '★' : lv}</span>`;
           strip.appendChild(slot);
         });
       },
@@ -943,11 +948,12 @@ export class UIController {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `perk-card${p.isEvo ? ' evo' : ''}`;
-      const lvLabel = p.isEvo ? '★ ЭВОЛЮЦИЯ' : `Ур. ${p.curLv || 0} → ${p.nextLv || 1}`;
+      const tierTag = p.isNewTier && p.minLevel >= 3 ? ` • НОВОЕ` : '';
+      const lvLabel = p.isEvo ? '★ ЭВОЛЮЦИЯ' : `Ур. ${p.curLv || 0} → ${p.nextLv || 1}${tierTag}`;
       btn.innerHTML = `
         <img src="${getIconUrl(p.icon)}" alt="" />
         <div>
-          <strong>${p.name} <small style="color:${p.isEvo ? '#9333EA' : '#167A34'};font-size:10px;">${lvLabel}</small></strong>
+          <strong>${p.name} <small style="color:${p.isEvo ? '#9333EA' : p.isNewTier ? '#EA580C' : '#167A34'};font-size:10px;">${lvLabel}</small></strong>
           <span>${p.desc}</span>
         </div>
       `;
