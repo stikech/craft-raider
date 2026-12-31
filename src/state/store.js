@@ -73,6 +73,7 @@ function createDefaultState() {
     lastSavedAt: Date.now(),
     muted: false,
     freeMineReadyAt: 0,
+    devButtonHidden: false,
   };
 }
 
@@ -599,6 +600,79 @@ class GameStore {
     this.state.muted = !this.state.muted;
     this.emit();
     return this.state.muted;
+  }
+
+  // ===== DEV MODE HELPERS =====
+  setDevButtonHidden(hidden) {
+    this.state.devButtonHidden = !!hidden;
+    this.emit();
+  }
+
+  devAddResources(em = 1000, ore = 500, tickets = 10) {
+    this.state.emeralds += em;
+    this.state.ore += ore;
+    this.state.tickets += tickets;
+    this.emit();
+  }
+
+  devAddAllCases(count = 2) {
+    for (const c of CASES) {
+      this.state.freeCases[c.id] = (this.state.freeCases[c.id] || 0) + count;
+    }
+    this.emit();
+  }
+
+  devUpgradeKeep(toMax = false) {
+    if (toMax) {
+      this.state.buildings.keep = 10;
+      this.state.buildings.farm = Math.max(this.state.buildings.farm || 0, 8);
+      this.state.buildings.mine = Math.max(this.state.buildings.mine || 0, 8);
+      this.state.buildings.smithy = Math.max(this.state.buildings.smithy || 0, 8);
+      this.state.buildings.enchant = Math.max(this.state.buildings.enchant || 0, 6);
+    } else {
+      this.state.buildings.keep = Math.min(10, (this.state.buildings.keep || 1) + 1);
+    }
+    this.emit();
+  }
+
+  devUnlockAllStages() {
+    if (this.state.buildings.keep < 4) this.state.buildings.keep = 4;
+    this.emit();
+  }
+
+  devUnlockAllPets() {
+    for (const p of PETS) {
+      if (!this.state.unlockedPets.includes(p.id)) {
+        this.state.unlockedPets.push(p.id);
+      }
+      this.state.petLevels[p.id] = Math.max(this.state.petLevels[p.id] || 1, 3);
+    }
+    if (!this.state.activePetId) this.state.activePetId = PETS[0].id;
+    this.emit();
+  }
+
+  devGrantMythicSet() {
+    for (const slot of SLOT_ORDER) {
+      const item = {
+        id: `dev_${slot}_${Date.now()}_${this.state.nextItemSeq++}`,
+        slot,
+        tier: 5,
+      };
+      this.state.inventory.push(item);
+      this.state.equipped[slot] = item.id;
+    }
+    this.emit();
+  }
+
+  devCompleteQuest() {
+    const q = this.getCurrentQuest();
+    this.state.stats[q.tpl.stat] = Math.max(this.state.stats[q.tpl.stat] || 0, q.target);
+    this.emit();
+  }
+
+  devSimulateOffline(seconds = 3600) {
+    this.tickPassive(seconds);
+    this.emit();
   }
 }
 

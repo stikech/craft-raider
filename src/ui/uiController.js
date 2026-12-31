@@ -4,6 +4,7 @@ import {
   CASES,
   HERO_UPGRADES,
   MINIGAMES,
+  PERKS,
   PETS,
   RARITIES,
   SLOTS,
@@ -34,6 +35,7 @@ export class UIController {
     this.lastCaseId = null;
     this.lastCaseResult = null;
     this.nextStageToLaunch = null;
+    this.versionTapCount = 0;
 
     this.hydrateStaticIcons();
     this.bindEvents();
@@ -89,6 +91,153 @@ export class UIController {
       const muted = this.store.toggleMute();
       sound.setMuted(muted);
       this.updateMuteBtn();
+    });
+
+    // Dev Mode triggers & tabs
+    document.getElementById('btn-dev-open').addEventListener('click', () => this.openDevModal());
+    document.getElementById('btn-battle-dev').addEventListener('click', () => this.openDevModal());
+    document.getElementById('btn-close-dev').addEventListener('click', () => this.closeDevModal());
+    document.getElementById('app-version-label').addEventListener('click', () => {
+      this.versionTapCount += 1;
+      if (this.versionTapCount >= 5) {
+        this.versionTapCount = 0;
+        this.store.setDevButtonHidden(false);
+        this.toast('Кнопка разработчика 🛠 возвращена!');
+      }
+    });
+    document.querySelectorAll('.dev-tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => this.switchDevTab(btn.dataset.devTab));
+    });
+
+    // Dev Base actions
+    document.getElementById('dev-add-res').addEventListener('click', () => {
+      this.store.devAddResources(1000, 500, 10);
+      sound.emerald();
+      this.toast('DEV: +1000💎 +500⛏ +10🎫');
+    });
+    document.getElementById('dev-add-cases').addEventListener('click', () => {
+      this.store.devAddAllCases(2);
+      sound.chest();
+      this.toast('DEV: +2 кейса каждого типа');
+    });
+    document.getElementById('dev-keep-up').addEventListener('click', () => {
+      this.store.devUpgradeKeep(false);
+      sound.levelUp();
+      this.toast(`DEV: База Ур. ${this.store.state.buildings.keep}`);
+    });
+    document.getElementById('dev-keep-max').addEventListener('click', () => {
+      this.store.devUpgradeKeep(true);
+      sound.legendary();
+      this.toast('DEV: Максимальная база!');
+    });
+    document.getElementById('dev-unlock-stages').addEventListener('click', () => {
+      this.store.devUnlockAllStages();
+      sound.click();
+      this.toast('DEV: Все 4 карты открыты');
+    });
+    document.getElementById('dev-unlock-pets').addEventListener('click', () => {
+      this.store.devUnlockAllPets();
+      sound.legendary();
+      this.toast('DEV: Все питомцы Ур. 3 открыты');
+    });
+    document.getElementById('dev-mythic-set').addEventListener('click', () => {
+      this.store.devGrantMythicSet();
+      sound.evolution();
+      this.toast('DEV: Мифический сет надет!');
+    });
+    document.getElementById('dev-complete-quest').addEventListener('click', () => {
+      this.store.devCompleteQuest();
+      sound.questClaim();
+      this.toast('DEV: Текущее задание готово к сбору!');
+    });
+    document.getElementById('dev-offline-1h').addEventListener('click', () => {
+      this.store.devSimulateOffline(3600);
+      sound.emerald();
+      this.toast('DEV: Начислен +1 час пассивного дохода');
+    });
+    document.getElementById('dev-hide-btn').addEventListener('click', () => {
+      this.store.setDevButtonHidden(true);
+      this.closeDevModal();
+      this.toast('Кнопка 🛠 скрыта (5 тапов по v:... вернёт)');
+    });
+
+    // Dev Battle actions
+    document.getElementById('dev-god-mode').addEventListener('click', () => {
+      if (!this.battle) return;
+      this.battle.godMode = !this.battle.godMode;
+      sound.click();
+      this.renderDevBattleState();
+    });
+    document.querySelectorAll('.dev-spd-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!this.battle) return;
+        const m = this.battle.setSpeed(Number(btn.dataset.spd));
+        document.getElementById('btn-battle-speed').textContent = `${m}x`;
+        document.getElementById('btn-battle-speed').classList.toggle('fast', m > 1);
+        sound.click();
+        this.renderDevBattleState();
+      });
+    });
+    document.getElementById('dev-skip-30').addEventListener('click', () => {
+      if (!this.battle) return;
+      this.battle.devJumpToTime(this.battle.elapsed + 30);
+      this.closeDevModal();
+    });
+    document.getElementById('dev-jump-mb1').addEventListener('click', () => {
+      if (!this.battle) return;
+      this.battle.devJumpToTime(120);
+      this.closeDevModal();
+    });
+    document.getElementById('dev-jump-mb2').addEventListener('click', () => {
+      if (!this.battle) return;
+      this.battle.devJumpToTime(240);
+      this.closeDevModal();
+    });
+    document.getElementById('dev-jump-boss').addEventListener('click', () => {
+      if (!this.battle) return;
+      this.battle.devJumpToTime(this.battle.stage.duration);
+      this.closeDevModal();
+    });
+    document.getElementById('dev-spawn-elite').addEventListener('click', () => {
+      if (!this.battle) return;
+      this.battle.spawnElite();
+      this.closeDevModal();
+    });
+    document.getElementById('dev-spawn-swarm').addEventListener('click', () => {
+      if (!this.battle) return;
+      this.battle.spawnSwarmRing(18);
+      this.closeDevModal();
+    });
+    document.getElementById('dev-full-fury').addEventListener('click', () => {
+      if (!this.battle) return;
+      this.battle.devFullFury();
+      this.closeDevModal();
+    });
+    document.getElementById('dev-full-heal').addEventListener('click', () => {
+      if (!this.battle) return;
+      this.battle.devFullHeal();
+      this.closeDevModal();
+    });
+    document.getElementById('dev-kill-all').addEventListener('click', () => {
+      if (!this.battle) return;
+      this.battle.devKillAll();
+      this.closeDevModal();
+    });
+    document.getElementById('dev-lvl-1').addEventListener('click', () => {
+      if (!this.battle) return;
+      this.closeDevModal();
+      this.battle.devForceLevelUp(1);
+    });
+    document.getElementById('dev-lvl-3').addEventListener('click', () => {
+      if (!this.battle) return;
+      this.battle.devForceLevelUp(3);
+      this.closeDevModal();
+    });
+    document.getElementById('dev-evolve-all').addEventListener('click', () => {
+      if (!this.battle) return;
+      const cnt = this.battle.devEvolveAll();
+      this.toast(`DEV: Эволюционировано оружий: ${cnt}`);
+      this.renderDevBattleState();
     });
 
     document.getElementById('btn-collect-all').addEventListener('click', (e) => {
@@ -161,7 +310,7 @@ export class UIController {
       if (!this.battle) return;
       const spd = this.battle.toggleSpeed();
       e.currentTarget.textContent = `${spd}x`;
-      e.currentTarget.classList.toggle('fast', spd === 2);
+      e.currentTarget.classList.toggle('fast', spd > 1);
       sound.click();
     });
     document.getElementById('btn-battle-pause').addEventListener('click', () => {
@@ -281,6 +430,10 @@ export class UIController {
     const dot = document.getElementById('nav-cases-dot');
     dot.textContent = String(totalFree);
     dot.classList.toggle('hidden', totalFree <= 0);
+
+    const hideDev = !!s.devButtonHidden;
+    document.getElementById('btn-dev-open').classList.toggle('hidden', hideDev);
+    document.getElementById('btn-battle-dev').classList.toggle('hidden', hideDev);
 
     const rates = this.store.getPassiveRates();
     document.getElementById('base-passive-rate').textContent = `+${rates.emPerSec.toFixed(1)}💎/с`;
@@ -963,6 +1116,70 @@ export class UIController {
         if (this.battle) this.battle.applyPerk(p.id);
       });
       list.appendChild(btn);
+    });
+  }
+
+  openDevModal() {
+    sound.click();
+    if (this.battle && this.battle.running) {
+      this.battle.setPaused(true);
+      this.switchDevTab('battle');
+    } else {
+      this.switchDevTab('base');
+    }
+    this.renderDevBattleState();
+    document.getElementById('modal-dev').classList.remove('hidden');
+  }
+
+  closeDevModal() {
+    document.getElementById('modal-dev').classList.add('hidden');
+    const levelModalOpen = !document.getElementById('modal-levelup').classList.contains('hidden');
+    const pauseModalOpen = !document.getElementById('modal-pause').classList.contains('hidden');
+    if (this.battle && this.battle.running && !levelModalOpen && !pauseModalOpen) {
+      this.battle.setPaused(false);
+    }
+  }
+
+  switchDevTab(tab) {
+    document.querySelectorAll('.dev-tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.devTab === tab));
+    document.getElementById('dev-panel-base').classList.toggle('hidden', tab !== 'base');
+    document.getElementById('dev-panel-battle').classList.toggle('hidden', tab !== 'battle');
+    if (tab === 'battle') this.renderDevBattleState();
+  }
+
+  renderDevBattleState() {
+    const active = !!(this.battle && this.battle.running);
+    document.getElementById('dev-battle-inactive').classList.toggle('hidden', active);
+    document.getElementById('dev-battle-controls').classList.toggle('hidden', !active);
+    if (!active) return;
+
+    const godBtn = document.getElementById('dev-god-mode');
+    godBtn.textContent = this.battle.godMode ? '🛡 Бессмертие: ВКЛ' : '🛡 Бессмертие: ВЫКЛ';
+    godBtn.classList.toggle('btn-diamond', this.battle.godMode);
+    godBtn.classList.toggle('btn-oak', !this.battle.godMode);
+
+    document.querySelectorAll('.dev-spd-btn').forEach((b) => {
+      b.classList.toggle('active', Number(b.dataset.spd) === this.battle.speedMult);
+    });
+
+    const grid = document.getElementById('dev-skills-grid');
+    grid.innerHTML = '';
+    PERKS.forEach((p) => {
+      const lv = this.battle.perks[p.id] || 0;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'dev-skill-btn';
+      btn.innerHTML = `
+        <img src="${getIconUrl(p.icon)}" alt="" />
+        <span>${p.name.split(' ')[0]}</span>
+        <strong>${lv >= 6 ? '★' : lv}</strong>
+      `;
+      btn.addEventListener('click', () => {
+        this.battle.devGivePerk(p.id);
+        sound.click();
+        this.renderDevBattleState();
+      });
+      grid.appendChild(btn);
     });
   }
 

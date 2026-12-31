@@ -1946,3 +1946,145 @@ canvas {
   from { opacity: 0; transform: translateY(-6px); }
   to { opacity: 1; transform: translateY(0); }
 }
+
+/* ===== DEV MODE MODAL ===== */
+.modal-dev {
+  max-width: 390px;
+}
+
+.dev-tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.dev-tab-btn {
+  flex: 1;
+  min-height: 36px;
+  border: 2px solid var(--wood-outline);
+  border-radius: 7px;
+  background: #DFD2B5;
+  color: var(--wood-outline);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.dev-tab-btn.active {
+  background: linear-gradient(180deg, #FFE159 0%, #F4B324 100%);
+  box-shadow: inset 0 2px 0 rgba(255,255,255,0.5);
+}
+
+.dev-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.dev-grid .btn-block {
+  font-size: 11px;
+  padding: 6px 6px;
+  min-height: 38px;
+}
+
+.dev-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.dev-row > .btn-block {
+  flex: 1;
+  font-size: 11px;
+  min-height: 38px;
+}
+
+.dev-speed-group {
+  display: flex;
+  gap: 4px;
+}
+
+.dev-spd-btn {
+  width: 38px;
+  height: 38px;
+  border: 2px solid var(--wood-outline);
+  border-radius: 7px;
+  background: #EFE4CA;
+  color: var(--wood-outline);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.dev-spd-btn.active {
+  background: #FFD43B;
+}
+
+.dev-subhead {
+  font-size: 11px;
+  font-weight: 900;
+  color: var(--wood-outline);
+  margin: 4px 0 6px;
+}
+
+.dev-skills-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+}
+
+.dev-skill-btn {
+  position: relative;
+  background: #FFF9EB;
+  border: 2px solid var(--wood-outline);
+  border-radius: 7px;
+  padding: 5px 2px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.dev-skill-btn img {
+  width: 24px;
+  height: 24px;
+  image-rendering: pixelated;
+}
+
+.dev-skill-btn span {
+  font-size: 8px;
+  font-weight: 800;
+  line-height: 1.05;
+  text-align: center;
+  color: var(--wood-outline);
+}
+
+.dev-skill-btn strong {
+  position: absolute;
+  top: 1px;
+  right: 2px;
+  font-size: 9px;
+  font-weight: 900;
+  background: #167A34;
+  color: #FFF;
+  border-radius: 3px;
+  padding: 0 3px;
+}
+
+.dev-hint {
+  margin: 4px 0 0;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+  line-height: 1.3;
+}
+
+.battle-mini-btn.god {
+  background: #38BDF8;
+}

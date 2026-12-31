@@ -18,6 +18,7 @@ export class BattleEngine {
     this.running = false;
     this.paused = false;
     this.speedMult = 1;
+    this.godMode = false;
     this.lastFrame = 0;
 
     // Restore from checkpoint
@@ -244,8 +245,103 @@ export class BattleEngine {
   }
 
   toggleSpeed() {
-    this.speedMult = this.speedMult === 1 ? 2 : 1;
+    this.speedMult = this.speedMult === 1 ? 2 : this.speedMult === 2 ? 4 : 1;
     return this.speedMult;
+  }
+
+  setSpeed(mult) {
+    this.speedMult = mult;
+    return this.speedMult;
+  }
+
+  devJumpToTime(sec) {
+    const target = Math.max(0, Math.min(this.stage.duration, sec));
+    // Clear existing active boss and normal mobs for a clean jump
+    this.enemies = [];
+    this.enemyProjectiles = [];
+    this.telegraphs = [];
+    this.chargeLanes = [];
+    this.hazards = [];
+    this.activeBoss = null;
+    this.activeBossKind = null;
+    this.elapsed = target;
+    if (target >= 120) this.miniBoss1Defeated = target > 120;
+    else this.miniBoss1Defeated = false;
+    if (target >= 240) this.miniBoss2Defeated = target > 240;
+    else this.miniBoss2Defeated = false;
+    this.swarmTriggered.s1 = target > 57;
+    this.swarmTriggered.s2 = target > 172;
+    this.swarmTriggered.s3 = target > 287;
+    this.timers.spawn = 0.2;
+    this.showBanner(`DEV: переход на ${formatTime(target)}`, 2.0);
+  }
+
+  devGivePerk(perkId) {
+    if (perkId === 'apple') {
+      this.bonusMaxHp += 25;
+      this.hero.maxHp += 25;
+      this.hero.hp = Math.min(this.hero.maxHp, this.hero.hp + Math.round(this.hero.maxHp * 0.35));
+      this.spawnFloater(this.hero.x, this.hero.y - 24, '+ОЗ!', '#7CFF9B', true);
+      return;
+    }
+    const maxCap = EVOLUTIONS[perkId] ? 6 : ((PERKS.find((p) => p.id === perkId) || {}).maxLv || 5);
+    const cur = this.perks[perkId] || 0;
+    const next = Math.min(maxCap, cur + 1);
+    this.perks[perkId] = next;
+    if (perkId === 'shield') {
+      this.shieldCharges = next >= 6 ? 2 : 1;
+      this.shieldRegenCd = 0;
+    }
+    if (next === 6 && EVOLUTIONS[perkId]) {
+      sound.evolution();
+      this.showBanner(`★ ЭВОЛЮЦИЯ: ${EVOLUTIONS[perkId].name}!`, 2.4);
+    }
+    this.cb.onSkillsChange(this.perks);
+  }
+
+  devEvolveAll() {
+    let evolved = 0;
+    for (const id of Object.keys(EVOLUTIONS)) {
+      if ((this.perks[id] || 0) > 0 && this.perks[id] < 6) {
+        this.perks[id] = 6;
+        if (id === 'shield') this.shieldCharges = 2;
+        evolved += 1;
+      }
+    }
+    sound.evolution();
+    this.cb.onSkillsChange(this.perks);
+    return evolved;
+  }
+
+  devForceLevelUp(levels = 1) {
+    this.level += levels;
+    this.xp = 0;
+    sound.levelUp();
+    if (levels === 1) {
+      this.paused = true;
+      this.cb.onLevelUp(this.getPerkChoices());
+    } else {
+      this.showBanner(`DEV: Уровень → ${this.level}`, 1.8);
+    }
+  }
+
+  devFullFury() {
+    this.fury = 100;
+    this.furyTimer = 7;
+    sound.fury();
+    this.showBanner('🔥 ЯРОСТЬ! ×1.8 АТАКА!', 2.0);
+  }
+
+  devFullHeal() {
+    this.hero.hp = this.hero.maxHp;
+    this.spawnFloater(this.hero.x, this.hero.y - 24, 'ФУЛЛ ОЗ!', '#7CFF9B', true);
+  }
+
+  devKillAll() {
+    const list = [...this.enemies];
+    for (const e of list) {
+      if (!e.dead) this.killEnemy(e);
+    }
   }
 
   triggerDash() {
@@ -1474,7 +1570,7 @@ export class BattleEngine {
   }
 
   hurtHero(rawDmg) {
-    if (this.hero.invuln > 0) return;
+    if (this.hero.invuln > 0 || this.godMode) return;
     // Energy Shield intercepts incoming hit!
     if (this.shieldCharges > 0) {
       this.shieldCharges -= 1;

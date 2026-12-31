@@ -43,6 +43,7 @@
         </div>
       </div>
 
+      <button id="btn-dev-open" class="icon-btn" type="button" aria-label="Режим разработчика" title="Режим разработчика">🛠</button>
       <button id="btn-mute" class="icon-btn" type="button" aria-label="Звук">🔊</button>
     </header>
 
@@ -246,6 +247,7 @@
           </div>
 
           <div class="battle-ctrl-btns">
+            <button id="btn-battle-dev" class="battle-mini-btn" type="button" title="Режим разработчика">🛠</button>
             <button id="btn-battle-speed" class="battle-mini-btn" type="button">1x</button>
             <button id="btn-battle-pause" class="battle-mini-btn" type="button">II</button>
           </div>
@@ -390,6 +392,69 @@
         <div class="mg-actions">
           <button id="btn-mg-retry" class="btn-block btn-emerald hidden" type="button">Ещё раз</button>
           <button id="btn-mg-done" class="btn-block btn-oak hidden" type="button">Готово</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: DEV MODE -->
+    <div id="modal-dev" class="modal-backdrop hidden">
+      <div class="modal-card modal-dev">
+        <div class="modal-head-row">
+          <h2 class="modal-title">🛠 Режим разработчика</h2>
+          <button id="btn-close-dev" class="close-x" type="button">✕</button>
+        </div>
+
+        <div class="dev-tabs">
+          <button class="dev-tab-btn active" data-dev-tab="base" type="button">База и Лут</button>
+          <button class="dev-tab-btn" data-dev-tab="battle" type="button">Бой и Скиллы</button>
+        </div>
+
+        <div id="dev-panel-base" class="dev-panel">
+          <div class="dev-grid">
+            <button id="dev-add-res" class="btn-block btn-emerald btn-sm" type="button">+1000💎 +500⛏ +10🎫</button>
+            <button id="dev-add-cases" class="btn-block btn-gold btn-sm" type="button">+2 всех кейсов</button>
+            <button id="dev-keep-up" class="btn-block btn-diamond btn-sm" type="button">База +1 Ур.</button>
+            <button id="dev-keep-max" class="btn-block btn-diamond btn-sm" type="button">Макс. База (10)</button>
+            <button id="dev-unlock-stages" class="btn-block btn-oak btn-sm" type="button">Открыть все карты</button>
+            <button id="dev-unlock-pets" class="btn-block btn-emerald btn-sm" type="button">Все питомцы (Ур.3)</button>
+            <button id="dev-mythic-set" class="btn-block btn-gold btn-sm" type="button">Мифический сет</button>
+            <button id="dev-complete-quest" class="btn-block btn-emerald btn-sm" type="button">Выполнить задание</button>
+            <button id="dev-offline-1h" class="btn-block btn-oak btn-sm" type="button">+1 час офлайн</button>
+            <button id="dev-hide-btn" class="btn-block btn-oak btn-sm" type="button">Скрыть кнопку 🛠</button>
+          </div>
+          <p class="dev-hint">Если скрыл 🛠 — нажми 5 раз по чипу версии <code>v: ...</code> внизу вкладки «Герой».</p>
+        </div>
+
+        <div id="dev-panel-battle" class="dev-panel hidden">
+          <div id="dev-battle-inactive" class="dev-hint" style="text-align:center;padding:12px;">
+            Запусти любой бой («В БОЙ!»), чтобы управлять временем, боссами, бессмертием и способностями.
+          </div>
+          <div id="dev-battle-controls" class="hidden">
+            <div class="dev-row">
+              <button id="dev-god-mode" class="btn-block btn-oak btn-sm" type="button">🛡 Бессмертие: ВЫКЛ</button>
+              <div class="dev-speed-group">
+                <button class="dev-spd-btn" data-spd="1" type="button">1x</button>
+                <button class="dev-spd-btn" data-spd="2" type="button">2x</button>
+                <button class="dev-spd-btn" data-spd="4" type="button">4x</button>
+              </div>
+            </div>
+            <div class="dev-grid">
+              <button id="dev-skip-30" class="btn-block btn-diamond btn-sm" type="button">⏩ +30 сек</button>
+              <button id="dev-jump-mb1" class="btn-block btn-oak btn-sm" type="button">МБ1 (02:00)</button>
+              <button id="dev-jump-mb2" class="btn-block btn-oak btn-sm" type="button">МБ2 (04:00)</button>
+              <button id="dev-jump-boss" class="btn-block btn-gold btn-sm" type="button">👑 Босс (06:00)</button>
+              <button id="dev-spawn-elite" class="btn-block btn-gold btn-sm" type="button">⚔️ Элита</button>
+              <button id="dev-spawn-swarm" class="btn-block btn-oak btn-sm" type="button">⚠ Окружение</button>
+              <button id="dev-full-fury" class="btn-block btn-gold btn-sm" type="button">🔥 Ярость 100%</button>
+              <button id="dev-full-heal" class="btn-block btn-emerald btn-sm" type="button">❤ Фулл ОЗ</button>
+              <button id="dev-kill-all" class="btn-block btn-oak btn-sm" type="button">💣 Убить всех</button>
+              <button id="dev-lvl-1" class="btn-block btn-emerald btn-sm" type="button">⬆ +1 Ур. (перки)</button>
+              <button id="dev-lvl-3" class="btn-block btn-emerald btn-sm" type="button">⬆ +3 Ур.</button>
+              <button id="dev-evolve-all" class="btn-block btn-diamond btn-sm" type="button">★ Эволюция всех</button>
+            </div>
+            <div class="dev-subhead">Выдать способность (+1 Ур., до ★):</div>
+            <div id="dev-skills-grid" class="dev-skills-grid"></div>
+          </div>
         </div>
       </div>
     </div>
